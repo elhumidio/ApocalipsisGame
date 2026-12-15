@@ -637,6 +637,9 @@ func _street_views(cam: Camera3D) -> void:
 		["24_sellado_calle", 21.5, Vector3(40, 1.62, 9), Vector3(40, 2.6, -2)],
 		["27_plaza_arboles", 15.0, Vector3(0, 1.62, 9), Vector3(-3, 4.0, -8)],
 		["28_arbol_cerca", 13.0, Vector3(-9.5, 1.62, 3.5), Vector3(-9.5, 3.5, -3.0)],
+		["29_fila_sellado", 15.0, Vector3(32.0, 1.62, 11.5), Vector3(38.0, 1.4, 6.0)],
+		["30_fila_cerca", 15.0, Vector3(36.0, 1.5, 9.0), Vector3(37.0, 1.3, 6.0)],
+		["31_rosa_lejos", 15.0, Vector3(-37.6, 1.62, 6.0), Vector3(-37.6, 1.3, 0.2)],
 	]
 	for v in views:
 		Game.hour = v[1]

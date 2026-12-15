@@ -7,7 +7,7 @@ extends Node3D
 const DEFAULTS := {
 	"skin": Color(0.75, 0.6, 0.5), "hair": Color(0.1, 0.07, 0.06), "cloth": Color(0.3, 0.3, 0.35),
 	"pants": Color(0.12, 0.12, 0.16), "shoes": Color(0.06, 0.06, 0.07), "height": 1.0, "head": 1.0,
-	"hair_style": "short", "beard": false, "female": false, "robe": false, "apron": false,
+	"hair_style": "short", "beard": false, "female": false, "robe": false, "apron": false, "phone": false, "jacket": false,
 }
 
 var talk_key := ""
@@ -31,6 +31,8 @@ var _yaw_head := 0.0
 var _pitch_head := 0.0
 var _jaw_open := 0.0
 var _gesture := 0.0
+var _phone := false
+var _hips: Node3D
 
 
 func build(spec: Dictionary) -> Person:
@@ -50,18 +52,27 @@ func build(spec: Dictionary) -> Person:
 		Mk.cyl(self, 0.2, 0.3, 1.25, Vector3(0, 0.66, 0), cloth)
 	else:
 		for sx in [-1.0, 1.0]:
-			Mk.cyl(self, 0.075, 0.06, 0.88, Vector3(sx * 0.1, 0.46, 0), pants)
-			var foot := Mk.box(self, Vector3(0.11, 0.07, 0.26), Vector3(sx * 0.1, 0.035, 0.05), shoes)
-			foot.rotation_degrees.x = 0.0
+			Mk.cyl(self, 0.092, 0.07, 0.46, Vector3(sx * 0.095, 0.7, 0), pants)         # muslo
+			Mk.cyl(self, 0.066, 0.05, 0.46, Vector3(sx * 0.095, 0.26, 0.005), pants)     # pantorrilla
+			Mk.box(self, Vector3(0.1, 0.08, 0.27), Vector3(sx * 0.095, 0.04, 0.055), shoes)
+			Mk.ball(self, 0.05, Vector3(sx * 0.095, 0.075, 0.15), shoes).scale = Vector3(1.0, 0.8, 1.1)   # puntera
 	# tronco
+	if not s["robe"]:
+		_hips = Mk.ball(self, 0.16, Vector3(0, 0.95, 0), pants)
+		_hips.scale = Vector3(1.08 if not female else 1.2, 0.7, 0.78)
+		Mk.cyl(self, 0.152, 0.152, 0.035, Vector3(0, 1.0, 0), Mk.mat(Color(0.08, 0.07, 0.07), 0.6)).scale = Vector3(1.05, 1.0, 0.72)   # cinturón
 	_torso = Mk.pivot(self, Vector3(0, 0.95, 0))
-	var chest := Mk.cyl(_torso, sh * 0.82, sh * 0.62, 0.62, Vector3(0, 0.3, 0), cloth)
+	var chest := Mk.cyl(_torso, sh * 0.82, sh * 0.6, 0.64, Vector3(0, 0.3, 0), cloth)
 	chest.scale = Vector3(1.0, 1.0, 0.62)
+	Mk.cyl(_torso, sh * 0.66, sh * 0.8, 0.12, Vector3(0, 0.02, 0), cloth).scale = Vector3(1.0, 1.0, 0.64)     # bajo de la prenda
+	if s["jacket"]:
+		Mk.box(_torso, Vector3(0.012, 0.58, 0.012), Vector3(0, 0.3, sh * 0.5 + 0.005), Mk.mat(Color(0.05, 0.05, 0.05), 0.6))   # cierre
 	Mk.ball(_torso, sh * 0.5, Vector3(0, 0.6, 0), cloth).scale = Vector3(1.6, 0.6, 0.9)    # hombros redondeados
 	if s["apron"]:
 		Mk.box(_torso, Vector3(0.26, 0.4, 0.03), Vector3(0, 0.13, 0.115), Mk.mat(Color(0.88, 0.86, 0.8), 0.9))
 	# cuello y cabeza
-	Mk.cyl(_torso, 0.052, 0.058, 0.12, Vector3(0, 0.68, 0), skin)
+	Mk.cyl(_torso, 0.05, 0.058, 0.13, Vector3(0, 0.68, 0), skin)
+	Mk.cyl(_torso, 0.075, 0.085, 0.05, Vector3(0, 0.63, 0), cloth)                          # cuello de la prenda
 	_head = Mk.pivot(_torso, Vector3(0, 0.82, 0))
 	_build_head(s, skin, hair)
 	# brazos
@@ -71,9 +82,12 @@ func build(spec: Dictionary) -> Person:
 		var elbow := Mk.pivot(shoulder, Vector3(0, -0.29, 0))
 		Mk.cyl(elbow, 0.042, 0.034, 0.27, Vector3(0, -0.13, 0), cloth if not s["robe"] else cloth)
 		Mk.ball(elbow, 0.04, Vector3(0, -0.29, 0), skin)
+		if s["phone"] and side > 0.0:
+			Mk.box(elbow, Vector3(0.055, 0.1, 0.01), Vector3(0, -0.31, 0.045), Mk.mat(Color(0.5, 0.8, 1.0), 0.3, 2.2))
 		shoulder.rotation.z = side * 0.07
 		_arm_pivots.append(shoulder)
 		_fore_pivots.append(elbow)
+	_phone = s["phone"]
 	return self
 
 
@@ -81,7 +95,7 @@ func _build_head(s: Dictionary, skin: Material, hair: Material) -> void:
 	var k: float = s["head"]
 	var cranium := Mk.ball(_head, 0.115 * k, Vector3.ZERO, skin)
 	cranium.scale = Vector3(0.92, 1.1, 1.0)
-	Mk.ball(_head, 0.021 * k, Vector3(0, -0.02 * k, 0.113 * k), skin).scale = Vector3(0.8, 1.25, 1.1)     # nariz
+	Mk.ball(_head, 0.017 * k, Vector3(0, -0.024 * k, 0.112 * k), skin).scale = Vector3(0.75, 1.2, 1.2)     # nariz
 	for side in [-1.0, 1.0]:
 		Mk.ball(_head, 0.03 * k, Vector3(side * 0.108 * k, -0.005 * k, 0.0), skin).scale = Vector3(0.45, 1.0, 0.8)   # orejas
 		var eye := Mk.pivot(_head, Vector3(side * 0.038 * k, 0.024 * k, 0.1 * k))
@@ -144,6 +158,9 @@ func _process(delta: float) -> void:
 		want_pitch = clampf(-atan2(local.y, Vector2(local.x, local.z).length()), -0.4, 0.4)
 		if face_player:
 			rotation.y += clampf(wrapf(atan2(to.x, to.z) - rotation.y, -PI, PI), -1.0, 1.0) * minf(1.0, 1.6 * delta)
+	if _phone and dist > look_range * 0.6:
+		want_yaw = sin(_t * 0.3 + _seed) * 0.15                  # con el celular: cabeza baja
+		want_pitch = 0.42
 	_yaw_head = lerpf(_yaw_head, want_yaw, clampf(5.0 * delta, 0.0, 1.0))
 	_pitch_head = lerpf(_pitch_head, want_pitch, clampf(5.0 * delta, 0.0, 1.0))
 	_head.rotation = Vector3(_pitch_head, _yaw_head, sin(_t * 0.7 + _seed) * 0.02)
@@ -161,9 +178,9 @@ func _process(delta: float) -> void:
 	# boca y gestos
 	var talking := talk_key != "" and Voice.is_speaking_as(talk_key)
 	var m := Voice.mouth(talk_key) if talking else 0.0
-	_jaw_open = lerpf(_jaw_open, m * 0.42, clampf(28.0 * delta, 0.0, 1.0))
+	_jaw_open = lerpf(_jaw_open, m * 0.34, clampf(28.0 * delta, 0.0, 1.0))
 	_jaw.rotation.x = _jaw_open
-	_mouth.scale = Vector3(0.9, 0.07 + _jaw_open * 1.7, 1.0)
+	_mouth.scale = Vector3(0.9, 0.07 + _jaw_open * 1.3, 1.0)
 	for b in _brows:
 		b.position.y = lerpf(b.position.y, 0.0625 + m * 0.008, clampf(12.0 * delta, 0.0, 1.0))
 	_gesture = lerpf(_gesture, 1.0 if talking else 0.0, clampf(4.0 * delta, 0.0, 1.0))
@@ -173,3 +190,13 @@ func _process(delta: float) -> void:
 		_arm_pivots[i].rotation.x = -0.35 * _gesture + swing * _gesture * 0.7
 		_arm_pivots[i].rotation.z = side * (0.07 + 0.12 * _gesture)
 		_fore_pivots[i].rotation.x = -0.9 * _gesture - absf(swing) * 0.3 * _gesture
+		if _phone and i == 1:
+			var hold := 1.0 - _gesture
+			_arm_pivots[i].rotation.x = lerpf(_arm_pivots[i].rotation.x, -0.55, hold)
+			_arm_pivots[i].rotation.z = lerpf(_arm_pivots[i].rotation.z, 0.02, hold)
+			_fore_pivots[i].rotation.x = lerpf(_fore_pivots[i].rotation.x, -1.55 + sin(_t * 0.9 + _seed) * 0.04, hold)
+	# peso: la cadera se desplaza apenas y el tronco compensa
+	var sway := sin(_t * 0.45 + _seed)
+	if _hips != null:
+		_hips.position.x = sway * 0.012
+	_torso.position.x = -sway * 0.008
