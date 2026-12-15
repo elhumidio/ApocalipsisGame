@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://bk2apcomttabm"
+path="res://.godot/imported/prop_3.obj-7e7a71856eca2c6dd712086f94ef539f.mesh"
+
+[deps]
+
+files=["res://.godot/imported/prop_3.obj-7e7a71856eca2c6dd712086f94ef539f.mesh"]
+
+source_file="res://assets/robots/skydio_x2/game/prop_3.obj"
+dest_files=["res://.godot/imported/prop_3.obj-7e7a71856eca2c6dd712086f94ef539f.mesh", "res://.godot/imported/prop_3.obj-7e7a71856eca2c6dd712086f94ef539f.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

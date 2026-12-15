@@ -61,3 +61,7 @@ Notas para usarlos:
 con su `LICENSE` en `robots/unitree_go2/`). Se redujo la cantidad de triángulos y se recalcularon las normales; no se
 usa el nombre del fabricante dentro del juego: se omite la pieza del logo y el «GO2» del lomo se rellena con el
 material del casco (en perfil queda una huella muy tenue).
+
+### Obra derivada: dron del juego (2026-12-15)
+`robots/skydio_x2/game/` parte el OBJ del X2 (Apache-2.0) en cuerpo y cuatro hélices, lo pasa a metros y a los ejes del
+juego, y quita dos varillas altas. La textura es la original. El nombre del fabricante no aparece en el juego.

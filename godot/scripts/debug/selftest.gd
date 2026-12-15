@@ -482,6 +482,7 @@ func _closeups() -> void:
 		await _wait(0.6)
 		await _shot(entry[1])
 	await _dog_closeups(cam)
+	await _drone_closeups(cam)
 	cam.queue_free()
 
 
@@ -507,6 +508,29 @@ func _dog_closeups(cam: Camera3D) -> void:
 		await _wait(0.5)
 		await _shot(v[0])
 	d.force_amp = -1.0
+
+
+## El dron: de costado, de tres cuartos desde abajo y de frente.
+func _drone_closeups(cam: Camera3D) -> void:
+	var drones := _units_of("drone")
+	if drones.is_empty():
+		return
+	var d: Drone = drones[0]
+	d.patrol = PackedVector3Array()
+	d.set_physics_process(false)
+	d.global_position = Vector3(0, 0, 8)
+	d.rotation.y = 0.0
+	var views := [
+		["18_dron_costado", Vector3(2.6, 0.3, 0.0)],
+		["19_dron_tres_cuartos", Vector3(1.8, -0.9, 2.0)],
+		["20_dron_frente", Vector3(0.0, 0.5, 2.8)],
+	]
+	for v in views:
+		cam.global_position = d.global_position + Vector3(0, Drone.ALT, 0) + (v[1] as Vector3)
+		cam.look_at(d.global_position + Vector3(0, Drone.ALT, 0), Vector3.UP)
+		cam.make_current()
+		await _wait(0.5)
+		await _shot(v[0])
 
 
 func _find_model(n: Node, model: String) -> Node3D:
