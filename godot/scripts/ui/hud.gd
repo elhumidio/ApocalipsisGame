@@ -108,27 +108,37 @@ class EyeMeter extends Control:
 
 
 class MiniMap extends Control:
-	const HALF := 80.0
+	const HALF := 90.0                       # radio que muestra el minimapa, centrado en el jugador
 	var builder: CityBuilder
 	var satellite: Satellite
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(190, 190)
+		clip_contents = true
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _m(p: Vector3) -> Vector2:
-		return Vector2((p.x + HALF) / (2.0 * HALF) * size.x, (p.z + HALF) / (2.0 * HALF) * size.y)
+		var c := Vector3.ZERO if Game.player == null else Game.player.global_position
+		return Vector2((p.x - c.x + HALF) / (2.0 * HALF) * size.x, (p.z - c.z + HALF) / (2.0 * HALF) * size.y)
+
+	func _poly(pts: PackedVector2Array) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for p in pts:
+			out.append(_m(Vector3(p.x, 0.0, p.y)))
+		return out
 
 	func _process(_d: float) -> void:
 		queue_redraw()
 
 	func _draw() -> void:
-		var sc := size.x / (2.0 * HALF)
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.03, 0.04, 0.85))
-		draw_rect(Rect2(0, 0, size.x, 12.0 * sc), Color(0.1, 0.22, 0.18, 0.9))
 		if builder != null:
-			for b in builder.buildings:
-				draw_rect(Rect2(_m(Vector3(b.position.x, 0, b.position.y)), b.size * sc), Color(0.32, 0.34, 0.38, 0.95))
+			for w in builder.water_polys:
+				draw_colored_polygon(_poly(w), Color(0.08, 0.18, 0.26, 0.95))
+			var here := Vector2.ZERO if Game.player == null else Vector2(Game.player.global_position.x, Game.player.global_position.z)
+			for b in builder.building_polys:
+				if b[0].distance_to(here) < HALF * 1.8:
+					draw_colored_polygon(_poly(b), Color(0.32, 0.34, 0.38, 0.95))
 			for p in builder.pois:
 				if p.where != "scav" and p.where != "hide":
 					draw_circle(_m(p.global_position), 3.2, p.tint)
@@ -138,7 +148,7 @@ class MiniMap extends Control:
 		var pl: Node3D = Game.player
 		if pl != null:
 			for u in Game.units:
-				if not is_instance_valid(u) or u.global_position.distance_to(pl.global_position) > 34.0:
+				if not is_instance_valid(u) or u.global_position.distance_to(pl.global_position) > 60.0:
 					continue
 				if u is Enemy:
 					var col := Color(1.0, 0.15, 0.1) if u.state == Enemy.State.CHASE else _kind_color(u.kind)

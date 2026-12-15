@@ -65,3 +65,6 @@ material del casco (en perfil queda una huella muy tenue).
 ### Obra derivada: dron del juego (2026-12-15)
 `robots/skydio_x2/game/` parte el OBJ del X2 (Apache-2.0) en cuerpo y cuatro hélices, lo pasa a metros y a los ejes del
 juego, y quita dos varillas altas. La textura es la original. El nombre del fabricante no aparece en el juego.
+
+### Mapa real de La Boca (2026-12-15)
+`godot/data/boca_map.json` se genera con `tools/osm_to_map.mjs` a partir de datos de **OpenStreetMap** (© colaboradores de OpenStreetMap, licencia ODbL 1.0, https://www.openstreetmap.org/copyright), descargados el 15-12-2026 con la API Overpass para la zona de La Boca / Vuelta de Rocha (Buenos Aires). Trae calles, huellas de edificios, agua, parques, vías y nombres de lugares; el juego los rota, recorta y extruye. Obra derivada con la misma licencia (ODbL).

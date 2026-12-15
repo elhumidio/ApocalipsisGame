@@ -140,36 +140,49 @@ func _sentry(sentry_mode: String, pos: Vector3, yaw_deg: float = 0.0, sweep: flo
 	add_child(s)
 
 
+## Del diseño original (3×3 manzanas) a la retícula real de La Boca: sobre calles, sobre un sitio o junto al puente.
+func _w(x: float, z: float) -> Vector3:
+	return CityBuilder.to_world(Vector3(x, 0.0, z))
+
+
+func _s(kind: String, x: float, z: float) -> Vector3:
+	return Vector3(x, 0.0, z) + (builder.site_offsets[kind] as Vector3)
+
+
+func _b(x: float, z: float) -> Vector3:
+	return Vector3(builder.bridge_x + (x - 20.0), 0.0, builder.bridge_z + (z + 70.0))
+
+
 func _spawn_machines() -> void:
 	# Drones térmicos: sobrevuelan las avenidas principales.
-	_unit(Drone.new(), [Vector3(-60, 0, -24), Vector3(60, 0, -24), Vector3(60, 0, 56), Vector3(-60, 0, 56)])
-	_unit(Drone.new(), [Vector3(-60, 0, -64), Vector3(60, 0, -64), Vector3(20, 0, -24), Vector3(-20, 0, 16)])
-	_unit(Drone.new(), [Vector3(20, 0, 16), Vector3(60, 0, 16), Vector3(60, 0, -24), Vector3(20, 0, -24)], 1)
+	_unit(Drone.new(), [_w(-60, -24), _w(60, -24), _w(60, 56), _w(-60, 56)])
+	_unit(Drone.new(), [_w(-60, -64), _w(60, -64), _w(20, -24), _w(-20, 16)])
+	_unit(Drone.new(), [_w(20, 16), _w(60, 16), _w(60, -24), _w(20, -24)], 1)
 	# Sabuesos: manada que da vueltas a la plaza + uno que vigila el Riachuelo.
-	var loop := [Vector3(-20, 0, -24), Vector3(20, 0, -24), Vector3(20, 0, 16), Vector3(-20, 0, 16)]
+	var loop := [_w(-20, -24), _w(20, -24), _w(20, 16), _w(-20, 16)]
 	_unit(Dog.new(), loop, 0)
 	_unit(Dog.new(), loop, 2)
-	_unit(Dog.new(), [Vector3(-60, 0, -64), Vector3(-60, 0, -24), Vector3(-20, 0, -24), Vector3(-20, 0, -64)])
+	_unit(Dog.new(), [_w(-60, -64), _w(-60, -24), _w(-20, -24), _w(-20, -64)])
 	# Operarios: puente, farmacia y Centro de Sellado.
-	_unit(Operario.new(), [Vector3(12, 0, -64), Vector3(28, 0, -64)])
-	_unit(Operario.new(), [Vector3(20, 0, -58), Vector3(20, 0, -30)])
-	_unit(Operario.new(), [Vector3(20, 0, -62)])
-	_unit(Operario.new(), [Vector3(-10, 0, 44), Vector3(10, 0, 44)])
-	_unit(Operario.new(), [Vector3(30, 0, 4), Vector3(50, 0, 4)])
+	_unit(Operario.new(), [_b(12, -64), _b(28, -64)])
+	_unit(Operario.new(), [_b(20, -58), _b(20, -30)])
+	_unit(Operario.new(), [_b(20, -62)])
+	_unit(Operario.new(), [_s("farmacia", -10, 44), _s("farmacia", 10, 44)])
+	_unit(Operario.new(), [_s("quiosco", 30, 4), _s("quiosco", 50, 4)])
 	# Delatores: vecinos que ganan puntos denunciando.
-	_unit(Delator.new(), [Vector3(-20, 0, -20), Vector3(-20, 0, 14)])
-	_unit(Delator.new(), [Vector3(20, 0, -20), Vector3(20, 0, 14)])
-	_unit(Delator.new(), [Vector3(-60, 0, 16), Vector3(-24, 0, 16)])
+	_unit(Delator.new(), [_w(-20, -20), _w(-20, 14)])
+	_unit(Delator.new(), [_w(20, -20), _w(20, 14)])
+	_unit(Delator.new(), [_w(-60, 16), _w(-24, 16)])
 	# Cámaras de reconocimiento facial y postes de escucha.
-	_sentry("camera", Vector3(14, 0, -58), 0.0, 50.0)
-	_sentry("camera", Vector3(26, 0, -58), 0.0, 50.0)
-	_sentry("camera", Vector3(34, 0, -2), 70.0, 40.0)
-	_sentry("camera", Vector3(-9, 0, 41), 20.0, 45.0)
-	_sentry("camera", Vector3(-8, 0, -14), 0.0, 60.0)
-	_sentry("acoustic", Vector3(-20, 0, -28))
-	_sentry("acoustic", Vector3(24, 0, 16))
-	_sentry("acoustic", Vector3(-60, 0, 20))
-	_sentry("acoustic", Vector3(60, 0, -28))
+	_sentry("camera", _b(14, -58), 0.0, 50.0)
+	_sentry("camera", _b(26, -58), 0.0, 50.0)
+	_sentry("camera", _s("quiosco", 34, -2), 70.0, 40.0)
+	_sentry("camera", _s("farmacia", -9, 41), 20.0, 45.0)
+	_sentry("camera", _s("plaza", -8, -14), 0.0, 60.0)
+	_sentry("acoustic", _w(-20, -28))
+	_sentry("acoustic", _w(24, 16))
+	_sentry("acoustic", _w(-60, 20))
+	_sentry("acoustic", _w(60, -28))
 
 
 # ───────────────────────── bucle principal ─────────────────────────

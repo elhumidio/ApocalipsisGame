@@ -1,15 +1,27 @@
 class_name CityBuilder
 extends Node3D
-## Genera el Conurbano Sur por código: 3×3 manzanas de 32 m, calles de 8 m, el Riachuelo al norte con
-## el Puente de la Concordia, y la silueta luminosa de la Zona Verde al otro lado del agua.
-## Todo es determinista (semilla fija) y usa MultiMesh para las casas, así corre bien en gráfica integrada.
+## Arma el mundo: La Boca real (calles, manzanas y edificios de OpenStreetMap, ver BocaBuilder) con el Riachuelo
+## al norte, el Puente de la Concordia y la silueta luminosa de la Zona Verde al otro lado del agua. Los lugares de
+## juego (Centro de Sellado, farmacia, sótano...) se arman como "sitios" sueltos y se apoyan sobre manzanas reales.
+## Todo es determinista (semilla fija) y usa MultiMesh donde puede, así corre bien en gráfica integrada.
 
-const STREETS_X := [-60.0, -20.0, 20.0, 60.0]
-const STREETS_Z := [-64.0, -24.0, 16.0, 56.0]
-const BLOCKS_X := [[-56.0, -24.0], [-16.0, 16.0], [24.0, 56.0]]
-const BLOCKS_Z := [[-60.0, -28.0], [-20.0, 12.0], [20.0, 52.0]]
-const RIVER_Z := -68.0
-const BRIDGE_X := 20.0
+## Calles reales de La Boca que forman la retícula de juego (coordenadas del mapa: X al este, Z al sur).
+const REAL_X := [-205.0, -60.0, 82.0, 240.0]
+const REAL_Z := [-145.0, -40.0, 60.0, 160.0]
+## Las calles del diseño original (3×3 manzanas de 32 m); sirven para trasladar rutas y sitios a las calles reales.
+const OLD_X := [-60.0, -20.0, 20.0, 60.0]
+const OLD_Z := [-64.0, -24.0, 16.0, 56.0]
+## Sitios de juego: tipo, columna y fila de manzana real, centro del bloque original y rectángulo que despeja.
+const SITES := [
+	["base", 0, 2, Vector2(-40, 36), [Rect2(-48, 28, 16, 24)]],
+	["farmacia", 1, 2, Vector2(0, 36), [Rect2(-16, 36, 32, 16), Rect2(-8, 28, 16, 8)]],
+	["capilla", 2, 2, Vector2(40, 36), [Rect2(32, 28, 16, 16)]],
+	["comedor", 0, 1, Vector2(-40, -4), [Rect2(-48, -12, 16, 24)]],
+	["plaza", 1, 1, Vector2(0, -4), [Rect2(-16, -20, 32, 32)]],
+	["quiosco", 2, 1, Vector2(40, -4), [Rect2(32, -12, 16, 24)]],
+	["trueque", 0, 0, Vector2(-40, -44), [Rect2(-48, -60, 16, 32)]],
+	["control", 1, 0, Vector2(40, -44), [Rect2(32, -52, 16, 16)]],
+]
 
 const PALETTE := [
 	Color(0.34, 0.32, 0.28), Color(0.38, 0.28, 0.22), Color(0.26, 0.31, 0.30),
@@ -62,7 +74,14 @@ void fragment() {
 }
 """
 
-var grid := CityGrid.new()
+var grid: CityGrid
+var site_mode := false                      # este constructor arma un solo sitio y lo traslada
+var bridge_x := -60.0                       # calle real desde donde sale el puente
+var bridge_z := -150.0                      # dónde empieza el puente (orilla)
+var building_polys: Array[PackedVector2Array] = []   # para el minimapa
+var water_polys: Array[PackedVector2Array] = []
+var map: BocaBuilder
+var site_offsets: Dictionary = {}           # tipo de sitio -> traslado desde el diseño original
 var rng := RandomNumberGenerator.new()
 var pois: Array[Poi] = []
 var buildings: Array[Rect2] = []            # huellas de edificios (para el minimapa)
@@ -92,112 +111,83 @@ var _tree_xf: Array = []                   # por variante de TreeFactory
 
 func build() -> void:
 	rng.seed = 1987
+	grid = CityGrid.new()
 	_body.collision_layer = 1
 	_body.collision_mask = 0
 	add_child(_body)
-	_ground()
-	_river_and_bridge()
-	_skyline()
-	_street_dressing()
-	_street_props()
-	var kinds := {
-		Vector2i(0, 2): "base", Vector2i(1, 2): "farmacia", Vector2i(2, 1): "quiosco",
-		Vector2i(0, 1): "comedor", Vector2i(1, 1): "plaza", Vector2i(0, 0): "trueque",
-		Vector2i(2, 2): "capilla", Vector2i(2, 0): "control", Vector2i(1, 0): "residencial",
-	}
-	for i in 3:
-		for j in 3:
-			var r := Rect2(BLOCKS_X[i][0], BLOCKS_Z[j][0], 32.0, 32.0)
-			_block_base(r)
-			match kinds[Vector2i(i, j)]:
-				"base": _base(r)
-				"farmacia": _farmacia(r)
-				"quiosco": _quiosco(r)
-				"comedor": _comedor(r)
-				"plaza": _plaza(r)
-				"trueque": _trueque(r)
-				"capilla": _capilla(r)
-				"control": _control(r)
-				_: _lots(r, [], 0.92)
+	map = BocaBuilder.new(self)
+	map.load_map()
+	bridge_z = map.shore_z(bridge_x) + 4.0
+	var clears: Array[Rect2] = []
+	var k := 0
+	for site in SITES:
+		clears.append_array(_site(site, k))
+		k += 1
+	map.build(clears)
 	_checkpoint()
-	_sound_sources()
-	_npcs()
-	_outskirts()
-	_boundaries()
+	_skyline()
 	_flush()
 
 
+## Traslada un punto del diseño original a la retícula real (interpolando entre calles).
+static func to_world(old: Vector3) -> Vector3:
+	return Vector3(_lerp_axis(old.x, OLD_X, REAL_X), old.y, _lerp_axis(old.z, OLD_Z, REAL_Z))
+
+
+static func _lerp_axis(v: float, from: Array, to: Array) -> float:
+	var i := 0
+	while i < from.size() - 2 and v > float(from[i + 1]):
+		i += 1
+	var t := (v - float(from[i])) / (float(from[i + 1]) - float(from[i]))
+	return lerpf(float(to[i]), float(to[i + 1]), t)
+
+
+## Arma un sitio en un constructor aparte (en coordenadas del diseño original) y lo apoya sobre su manzana real.
+## Devuelve los rectángulos del mapa real donde hay que sacar edificios.
+func _site(def: Array, index: int) -> Array[Rect2]:
+	var col: int = def[1]
+	var row: int = def[2]
+	var old_c: Vector2 = def[3]
+	var south := float(REAL_Z[row + 1])
+	var new_c := Vector2((float(REAL_X[col]) + float(REAL_X[col + 1])) * 0.5, south - 20.0)   # pegado a la calle del sur
+	var off := new_c - old_c
+	site_offsets[str(def[0])] = Vector3(off.x, 0.0, off.y)
+	var sb := CityBuilder.new()
+	sb.site_mode = true
+	sb.grid = grid
+	sb.rng.seed = 1987 + index * 7919
+	sb.position = Vector3(off.x, 0.0, off.y)
+	add_child(sb)
+	sb._body.collision_layer = 1
+	sb._body.collision_mask = 0
+	sb.add_child(sb._body)
+	var old_rect := Rect2(old_c - Vector2(16, 16), Vector2(32, 32))
+	match str(def[0]):
+		"base":
+			sb._base()
+			spawn_player = sb.position + Vector3(-40.0, 0.0, 46.5)
+		"farmacia": sb._farmacia()
+		"quiosco": sb._quiosco()
+		"comedor": sb._comedor()
+		"plaza": sb._plaza(old_rect)
+		"trueque": sb._trueque()
+		"capilla": sb._capilla()
+		"control": sb._control()
+	sb._npcs(old_rect)
+	sb._sound_sources(old_rect)
+	sb._flush()
+	pois.append_array(sb.pois)
+	lamp_mats.append_array(sb.lamp_mats)
+	night_nodes.append_array(sb.night_nodes)
+	var out: Array[Rect2] = []
+	for r in def[4]:
+		var w := Rect2((r as Rect2).position + off, (r as Rect2).size).grow(3.0)
+		out.append(w)
+		out.append(Rect2(w.position.x + w.size.x * 0.5 - 8.0, w.end.y, 16.0, south - w.end.y + 2.0))   # pasillo hasta la calle
+	return out
+
+
 # ───────────────────────── suelo, río, cielo ─────────────────────────
-
-func _ground() -> void:
-	var asphalt := Mk.pbr("Asphalt026C", Color(0.55, 0.56, 0.6), 3.0, 1.0, 0.7)    # asfalto agrietado, algo mojado
-	var plane := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(520, 520)
-	plane.mesh = pm
-	plane.material_override = asphalt
-	add_child(plane)
-	var floor_shape := CollisionShape3D.new()
-	floor_shape.shape = WorldBoundaryShape3D.new()
-	_body.add_child(floor_shape)
-	# Marcas viales
-	var dashes: Array = []
-	for sx in STREETS_X:
-		var z := -60.0
-		while z < 80.0:
-			dashes.append(Transform3D(Basis.from_scale(Vector3(0.18, 0.02, 1.8)), Vector3(sx, 0.011, z)))
-			z += 5.0
-	for sz in STREETS_Z:
-		var x := -76.0
-		while x < 80.0:
-			dashes.append(Transform3D(Basis.from_scale(Vector3(1.8, 0.02, 0.18)), Vector3(x, 0.012, sz)))
-			x += 5.0
-	_mm(_unit_box(), dashes, [], Mk.mat(Color(0.55, 0.5, 0.25), 0.9))
-
-
-func _block_base(r: Rect2) -> void:
-	var c := r.get_center()
-	Mk.box(self, Vector3(r.size.x + 1.6, 0.1, r.size.y + 1.6), Vector3(c.x, 0.05, c.y), Mk.pbr("PavingStones070", Color(0.62, 0.62, 0.65), 2.4, 1.0, 0.9))
-	Mk.box(self, Vector3(r.size.x, 0.12, r.size.y), Vector3(c.x, 0.06, c.y), Mk.pbr("Concrete034", Color(0.42, 0.37, 0.3), 1.7, 2.2, 1.0))
-
-
-func _river_and_bridge() -> void:
-	var sh := Shader.new()
-	sh.code = WATER_SHADER
-	var sm := ShaderMaterial.new()
-	sm.shader = sh
-	var water := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(520, 12)
-	water.mesh = pm
-	water.material_override = sm
-	water.position = Vector3(0, -0.35, -74)
-	add_child(water)
-	# La otra orilla: la Zona Verde, limpia y brillante.
-	var far := MeshInstance3D.new()
-	var fm := PlaneMesh.new()
-	fm.size = Vector2(520, 60)
-	far.mesh = fm
-	far.material_override = Mk.mat(Color(0.11, 0.12, 0.14), 0.4, 0.0, 0.2)
-	far.position = Vector3(0, 0.01, -110)
-	add_child(far)
-	grid.block_rect(Rect2(-80, -80, 160, 12), 0.0)
-	# Barandas invisibles en la costa (salvo el puente) y a los lados del puente.
-	_wall(-80.0, RIVER_Z - 1.0, BRIDGE_X - 4.0, RIVER_Z + 1.0)
-	_wall(BRIDGE_X + 4.0, RIVER_Z - 1.0, 80.0, RIVER_Z + 1.0)
-	_wall(BRIDGE_X - 4.5, -80.0, BRIDGE_X - 3.5, RIVER_Z)
-	_wall(BRIDGE_X + 3.5, -80.0, BRIDGE_X + 4.5, RIVER_Z)
-	_wall(BRIDGE_X - 4.0, -81.0, BRIDGE_X + 4.0, -80.0)
-	# Puente
-	var concrete := Mk.pbr("Concrete034", Color(0.6, 0.6, 0.64), 2.6, 1.2, 1.0)
-	Mk.box(self, Vector3(8.0, 0.5, 14.0), Vector3(BRIDGE_X, -0.12, -73.5), concrete)
-	for sx in [-3.8, 3.8]:
-		Mk.box(self, Vector3(0.3, 1.0, 14.0), Vector3(BRIDGE_X + sx, 0.45, -73.5), concrete)
-	# Puentes caídos: pilares sin tablero
-	for bx in [-60.0, 60.0]:
-		for sx in [-3.0, 3.0]:
-			Mk.box(self, Vector3(1.2, 2.2, 1.2), Vector3(bx + sx, -0.9, -70.0), concrete)
-
 
 func _skyline() -> void:
 	var sh := Shader.new()
@@ -206,11 +196,11 @@ func _skyline() -> void:
 	sm.shader = sh
 	var xf: Array = []
 	var beacons: Array = []
-	for i in 80:
-		var w := rng.randf_range(9.0, 22.0)
-		var d := rng.randf_range(9.0, 22.0)
-		var h := rng.randf_range(24.0, 95.0)
-		var pos := Vector3(rng.randf_range(-190.0, 190.0), h * 0.5, rng.randf_range(-210.0, -98.0))
+	for i in 110:
+		var w := rng.randf_range(14.0, 34.0)
+		var d := rng.randf_range(14.0, 34.0)
+		var h := rng.randf_range(40.0, 150.0)
+		var pos := Vector3(rng.randf_range(-420.0, 420.0), h * 0.5, rng.randf_range(-520.0, -380.0))
 		xf.append(Transform3D(Basis.from_scale(Vector3(w, h, d)), pos))
 		if h > 60.0:
 			beacons.append(Transform3D(Basis.from_scale(Vector3(1.4, 1.4, 1.4)), Vector3(pos.x, h + 1.0, pos.z)))
@@ -222,25 +212,16 @@ func _skyline() -> void:
 	sphere.rings = 4
 	_mm(sphere, beacons, [], Mk.mat(Color(1.0, 0.1, 0.08), 0.3, 4.0))
 	# Cartel gigante de la Concordia
-	Mk.text(self, "CONCORDIA", Vector3(0, 78, -96), 220, Color(0.45, 1.0, 1.0), 0.07)
-	Mk.text(self, "DAMIAN.NET", Vector3(0, 62, -96), 120, Color(1.0, 1.0, 1.0), 0.07)
+	Mk.text(self, "CONCORDIA", Vector3(bridge_x, 78, -370), 220, Color(0.45, 1.0, 1.0), 0.07)
+	Mk.text(self, "DAMIAN.NET", Vector3(bridge_x, 62, -370), 120, Color(1.0, 1.0, 1.0), 0.07)
 
 
-func _street_dressing() -> void:
+## Farolas sobre los puntos dados (el mapa real las reparte a lo largo de las calles).
+func make_lamps(points: Array) -> void:
 	var lamp_poles: Array = []
 	var lamp_cones: Array = []
-	for sx in STREETS_X:
-		var z := -56.0
-		while z < 64.0:
-			var side := 3.6 if int((z + 56.0) / 16.0) % 2 == 0 else -3.6
-			_add_lamp(Vector3(sx + side, 0.0, z), lamp_poles, lamp_cones)
-			z += 16.0
-	for sz in STREETS_Z:
-		var x := -64.0
-		while x < 68.0:
-			var side := 3.6 if int((x + 64.0) / 16.0) % 2 == 0 else -3.6
-			_add_lamp(Vector3(x, 0.0, sz + side), lamp_poles, lamp_cones)
-			x += 16.0
+	for p in points:
+		_add_lamp(p, lamp_poles, lamp_cones)
 	var pole_mesh := CylinderMesh.new()
 	pole_mesh.top_radius = 0.06
 	pole_mesh.bottom_radius = 0.09
@@ -270,36 +251,15 @@ func _street_dressing() -> void:
 	var cones := _mm(cone_mesh, lamp_cones, [], Mk.glow(Color(1.0, 0.85, 0.55), 0.04))
 	cones.set_meta("low_only", true)          # con niebla volumétrica y luces reales ya no hace falta el cono falso
 	night_nodes.append(cones)
-	# Autos abandonados sobre el borde de las calles
-	for i in 16:
-		var on_x := rng.randf() < 0.5
-		var street: float = (STREETS_X if on_x else STREETS_Z)[rng.randi() % 4]
-		var along := rng.randf_range(-56.0, 54.0)
-		var off := 2.6 * (1.0 if rng.randf() < 0.5 else -1.0)
-		var pos := Vector3(street + off, 0.0, along) if on_x else Vector3(along, 0.0, street + off)
-		if pos.z < -62.0 or absf(pos.x - BRIDGE_X) < 6.0 and pos.z < -50.0:
-			continue
-		_wreck(pos, 0.0 if on_x else PI * 0.5)
 
 
-## Barriles, gomas y bolsas de basura junto a los cordones. Puro adorno: no tiene colisión ni toca la grilla de
-## caminos, y usa su propio generador aleatorio para no alterar el trazado de la ciudad.
-func _street_props() -> void:
+## Barriles, gomas y bolsas de basura junto a los cordones. Puro adorno: sin colisión ni grilla. `slots` son
+## [posición, true si la calle corre a lo largo de Z]; usa su propio generador aleatorio para no alterar el trazado.
+func street_props(slots: Array) -> void:
 	if not Props.available("Barrel_01"):
 		return
 	var prng := RandomNumberGenerator.new()
 	prng.seed = 4242
-	var slots: Array = []
-	for sx in STREETS_X:
-		var z := -56.0
-		while z < 60.0:
-			slots.append([Vector3(sx, 0.0, z), true])
-			z += 9.0
-	for sz in STREETS_Z:
-		var x := -66.0
-		while x < 70.0:
-			slots.append([Vector3(x, 0.0, sz), false])
-			x += 9.0
 	for slot in slots:
 		var c: Vector3 = slot[0]
 		var along_z: bool = slot[1]
@@ -310,8 +270,6 @@ func _street_props() -> void:
 		if roll > 0.42:
 			continue
 		var p := c + (Vector3(off, 0.0, jitter) if along_z else Vector3(jitter, 0.0, off))
-		if p.z < -61.0 and absf(p.x - BRIDGE_X) < 9.0:
-			continue       # la entrada del puente se deja despejada
 		if roll < 0.14:
 			for k in 2:
 				Props.place(self, "Barrel_01", p + Vector3(k * 0.62, 0.0, prng.randf_range(-0.1, 0.1)), prng.randf() * TAU, 1.0, false)
@@ -332,29 +290,28 @@ func _add_lamp(p: Vector3, poles: Array, cones: Array) -> void:
 
 # ───────────────────────── manzanas ─────────────────────────
 
-## Rellena una manzana con casas, tinglados, patios y árboles. `skip` son rectángulos reservados.
-func _lots(r: Rect2, skip: Array, house_chance: float) -> void:
-	for a in 4:
-		for b in 4:
-			var lot := Rect2(r.position.x + a * 8.0, r.position.y + b * 8.0, 8.0, 8.0)
-			var blocked := false
-			for s in skip:
-				if lot.intersects(s):
-					blocked = true
-			if blocked:
-				continue
-			var c := lot.get_center()
-			var roll := rng.randf()
-			if roll < house_chance:
-				var w := rng.randf_range(5.0, 6.6)
-				var d := rng.randf_range(5.0, 6.2)
-				_house(c.x + rng.randf_range(-0.5, 0.5), c.y - 0.5, w, d, rng.randf_range(3.0, 3.7), PALETTE[rng.randi() % PALETTE.size()])
-			elif roll < house_chance + 0.04:
-				_shed(c, 6.0, 5.0)
-			elif roll < house_chance + 0.07:
-				_tree(c)
-			else:
-				_yard(c)
+func _block(r: Rect2, pad: float = 0.0) -> void:
+	grid.block_rect(Rect2(r.position + Vector2(position.x, position.z), r.size), pad)
+
+
+func _cover(r: Rect2) -> void:
+	Game.cover_rects.append(Rect2(r.position + Vector2(position.x, position.z), r.size))
+
+
+func _footprint(r: Rect2) -> void:
+	buildings.append(Rect2(r.position + Vector2(position.x, position.z), r.size))
+	building_polys.append(PackedVector2Array([r.position + Vector2(position.x, position.z), Vector2(r.end.x, r.position.y) + Vector2(position.x, position.z),
+		r.end + Vector2(position.x, position.z), Vector2(r.position.x, r.end.y) + Vector2(position.x, position.z)]))
+
+
+func _block_poly(pts: PackedVector2Array) -> void:
+	for q in Geometry2D.offset_polygon(pts, 1.0):
+		grid.block_polygon(q)
+
+
+func _speaker(p: Vector3) -> void:
+	speakers.append(p + position)
+	_speaker_pole(p)
 
 
 func _house(cx: float, cz: float, w: float, d: float, h: float, col: Color) -> void:
@@ -367,8 +324,8 @@ func _house(cx: float, cz: float, w: float, d: float, h: float, col: Color) -> v
 		_wall_col.append(col)
 	_roof_xf.append(Transform3D(Basis.from_scale(Vector3(w + 0.5, 0.25, d + 0.5)), Vector3(cx, h + 0.12, cz)))
 	_collider(cx, cz, w, d, h + 0.4)
-	buildings.append(Rect2(cx - w * 0.5, cz - d * 0.5, w, d))
-	grid.block_rect(Rect2(cx - w * 0.5, cz - d * 0.5, w, d), 0.5)
+	_footprint(Rect2(cx - w * 0.5, cz - d * 0.5, w, d))
+	_block(Rect2(cx - w * 0.5, cz - d * 0.5, w, d), 0.5)
 	var fz := cz + d * 0.5                       # frente (el que mira a +Z)
 	var door_x := cx + (-1.0 if rng.randf() < 0.5 else 1.0) * w * 0.22
 	_facade_details(cx, fz, w, h, door_x)
@@ -406,7 +363,7 @@ func _shed(c: Vector2, w: float, d: float) -> void:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			Mk.box(self, Vector3(0.14, 3.0, 0.14), Vector3(c.x + sx * (w * 0.5 - 0.2), 1.5, c.y + sz * (d * 0.5 - 0.2)), post)
-	Game.cover_rects.append(Rect2(c.x - w * 0.5, c.y - d * 0.5, w, d))
+	_cover(Rect2(c.x - w * 0.5, c.y - d * 0.5, w, d))
 
 
 func _tree(c: Vector2) -> void:
@@ -418,8 +375,8 @@ func _tree(c: Vector2) -> void:
 	var k := rng.randf_range(0.85, 1.2)
 	(_tree_xf[variant] as Array).append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(k, k * rng.randf_range(0.92, 1.1), k)), Vector3(c.x, 0.0, c.y)))
 	_collider(c.x, c.y, 0.6, 0.6, 3.0)
-	Game.cover_rects.append(Rect2(c.x - 2.4, c.y - 2.4, 4.8, 4.8))
-	grid.block_rect(Rect2(c.x - 0.4, c.y - 0.4, 0.8, 0.8), 0.3)
+	_cover(Rect2(c.x - 2.4, c.y - 2.4, 4.8, 4.8))
+	_block(Rect2(c.x - 0.4, c.y - 0.4, 0.8, 0.8), 0.3)
 
 
 func _yard(c: Vector2) -> void:
@@ -456,13 +413,12 @@ func _wreck(p: Vector3, yaw: float) -> void:
 		Mk.box(n, Vector3(1.6, 0.6, 2.0), Vector3(0, 1.15, -0.2), rust)
 	_collider(p.x, p.z, 1.9 if absf(sin(yaw)) < 0.5 else 4.0, 4.0 if absf(sin(yaw)) < 0.5 else 1.9, 1.5)
 	var half := Vector2(1.0, 2.1) if absf(sin(yaw)) < 0.5 else Vector2(2.1, 1.0)
-	grid.block_rect(Rect2(p.x - half.x, p.z - half.y, half.x * 2.0, half.y * 2.0), 0.2)
+	_block(Rect2(p.x - half.x, p.z - half.y, half.x * 2.0, half.y * 2.0), 0.2)
 
 
 # ───────────────────────── manzanas especiales ─────────────────────────
 
-func _base(r: Rect2) -> void:
-	_lots(r, [Rect2(-48, 28, 16, 24)], 0.9)
+func _base() -> void:
 	var c := Vector2(-40.0, 34.0)
 	_house(c.x, c.y, 16.0, 10.0, 4.6, Color(0.36, 0.34, 0.31))
 	Mk.text(self, "CLUB SIN NOMBRE", Vector3(c.x, 3.4, c.y + 5.1), 56, Color(0.8, 0.75, 0.6), 0.012)
@@ -480,8 +436,7 @@ func _base(r: Rect2) -> void:
 	_scav(Vector3(-34.0, 0.0, 49.0))
 
 
-func _farmacia(r: Rect2) -> void:
-	_lots(r, [Rect2(-16, 36, 32, 16), Rect2(-8, 28, 16, 8)], 0.9)
+func _farmacia() -> void:
 	var c := Vector2(0.0, 34.0)
 	_house(c.x, c.y, 14.0, 9.0, 4.2, Color(0.3, 0.34, 0.36))
 	Mk.text(self, "FARMACIA", Vector3(c.x, 3.5, c.y + 4.6), 80, Color(0.3, 1.0, 0.55), 0.014)
@@ -492,13 +447,12 @@ func _farmacia(r: Rect2) -> void:
 	_wreck(Vector3(-6.0, 0.0, 48.5), PI * 0.5)
 
 
-func _quiosco(r: Rect2) -> void:
-	_lots(r, [Rect2(32, -12, 16, 24)], 0.88)
+func _quiosco() -> void:
 	var white := Mk.mat(Color(0.72, 0.8, 0.86), 0.5, 0.0, 0.25)
 	Mk.box(self, Vector3(6.0, 3.4, 4.0), Vector3(40, 1.7, -5), white)
 	_collider(40, -5, 6.0, 4.0, 3.4)
-	buildings.append(Rect2(37, -7, 6, 4))
-	grid.block_rect(Rect2(37, -7, 6, 4), 0.5)
+	_footprint(Rect2(37, -7, 6, 4))
+	_block(Rect2(37, -7, 6, 4), 0.5)
 	Mk.text(self, "CENTRO DE SELLADO", Vector3(40, 4.3, -2.9), 62, Color(0.35, 0.95, 1.0), 0.012)
 	Mk.text(self, "RACIÓN COMPLETA GRATIS", Vector3(40, 2.6, -2.9), 38, Color(0.04, 0.22, 0.3), 0.009)
 	var cy := Mk.mat(Color(0.3, 0.95, 1.0), 0.3, 2.5)
@@ -515,8 +469,7 @@ func _quiosco(r: Rect2) -> void:
 	for i in 6:
 		_queue_person(Vector3(34.0 + i * 1.5, 0.0, 6.0 + sin(i * 1.7) * 0.3))
 	_poi("quiosco", Vector3(40, 0.0, 2.5), "", "Acercarte al Centro de Sellado", Color(0.35, 0.95, 1.0), 3.2)
-	speakers.append(Vector3(44, 0, 3))
-	_speaker_pole(Vector3(44, 0, 3))
+	_speaker(Vector3(44, 0, 3))
 	_scav(Vector3(46.0, 0.0, 9.5))
 
 
@@ -538,8 +491,7 @@ func _queue_person(p: Vector3) -> void:
 		"jacket": rng.randf() < 0.5, "phone": rng.randf() < 0.5, "height": rng.randf_range(0.92, 1.03) * (0.95 if female else 1.0)})
 
 
-func _comedor(r: Rect2) -> void:
-	_lots(r, [Rect2(-48, -12, 16, 24)], 0.9)
+func _comedor() -> void:
 	_house(-40.0, -9.0, 13.0, 7.0, 3.4, Color(0.42, 0.34, 0.24))
 	Mk.text(self, "MERENDERO LOS PIBES", Vector3(-40, 2.7, -5.4), 48, Color(1.0, 0.85, 0.5), 0.011)
 	_shed(Vector2(-40.0, 2.0), 14.0, 6.0)
@@ -559,17 +511,15 @@ func _plaza(r: Rect2) -> void:
 	Mk.cyl(self, 2.4, 2.6, 0.5, Vector3(c.x, 0.3, c.y), Mk.mat(Color(0.25, 0.25, 0.27), 0.8))      # fuente seca
 	Mk.cyl(self, 0.4, 0.5, 1.6, Vector3(c.x, 1.0, c.y), Mk.mat(Color(0.22, 0.22, 0.24), 0.8))
 	_collider(c.x, c.y, 5.0, 5.0, 1.0)
-	grid.block_rect(Rect2(c.x - 2.6, c.y - 2.6, 5.2, 5.2), 0.2)
+	_block(Rect2(c.x - 2.6, c.y - 2.6, 5.2, 5.2), 0.2)
 	for bx in [-5.0, 5.0]:
 		Mk.box(self, Vector3(2.0, 0.5, 0.6), Vector3(c.x + bx, 0.3, c.y + 4.0), Mk.mat(Color(0.3, 0.22, 0.15), 0.9))
-	speakers.append(Vector3(c.x, 0.0, c.y + 2.5))
-	_speaker_pole(Vector3(c.x, 0.0, c.y + 2.5))
+	_speaker(Vector3(c.x, 0.0, c.y + 2.5))
 	_hideout(Vector3(c.x - 13.0, 0.0, c.y + 8.0))
 	_scav(Vector3(c.x + 13.0, 0.0, c.y + 8.0))
 
 
-func _trueque(r: Rect2) -> void:
-	_lots(r, [Rect2(-48, -60, 16, 32)], 0.8)
+func _trueque() -> void:
 	var rust := Mk.mat(Color(0.4, 0.28, 0.2), 0.85, 0.0, 0.3)
 	for i in 5:
 		var a := TAU * float(i) / 5.0 + 0.3
@@ -593,8 +543,7 @@ func _trueque(r: Rect2) -> void:
 	_hideout(Vector3(-44.0, 0.0, -31.0))
 
 
-func _capilla(r: Rect2) -> void:
-	_lots(r, [Rect2(32, 28, 16, 16)], 0.9)
+func _capilla() -> void:
 	_house(40.0, 34.0, 8.0, 7.0, 3.5, Color(0.33, 0.3, 0.27))
 	Mk.text(self, "Casa de Don Ernesto", Vector3(40, 2.5, 37.55), 30, Color(0.75, 0.7, 0.6), 0.007)
 	var candle := OmniLight3D.new()
@@ -607,31 +556,32 @@ func _capilla(r: Rect2) -> void:
 	_hideout(Vector3(46.0, 0.0, 42.0))
 
 
-func _control(r: Rect2) -> void:
-	_lots(r, [Rect2(32, -52, 16, 16)], 0.85)
+func _control() -> void:
 	_house(40.0, -44.0, 12.0, 7.0, 3.8, Color(0.25, 0.28, 0.32))
 	Mk.text(self, "PUESTO DE CONTROL 7", Vector3(40, 3.0, -40.4), 40, Color(1.0, 0.9, 0.4), 0.01)
 
 
-## Barrera y arco de escaneo al comienzo del puente.
+## Barrera y arco de escaneo al comienzo del puente (sobre la orilla real, ver `bridge_x` y `bridge_z`).
 func _checkpoint() -> void:
+	var bx := bridge_x
+	var bz := bridge_z
 	var stripe := Mk.mat(Color(0.9, 0.3, 0.15), 0.7, 0.4)
-	Mk.box(self, Vector3(7.0, 0.22, 0.22), Vector3(BRIDGE_X, 1.0, -66.5), stripe)
+	Mk.box(self, Vector3(7.0, 0.22, 0.22), Vector3(bx, 1.0, bz + 3.5), stripe)
 	for sx in [-3.5, 3.5]:
-		Mk.box(self, Vector3(0.4, 1.2, 0.4), Vector3(BRIDGE_X + sx, 0.6, -66.5), Mk.mat(Color(0.2, 0.2, 0.22), 0.6))
+		Mk.box(self, Vector3(0.4, 1.2, 0.4), Vector3(bx + sx, 0.6, bz + 3.5), Mk.mat(Color(0.2, 0.2, 0.22), 0.6))
 	var cy := Mk.mat(Color(0.3, 0.95, 1.0), 0.3, 2.5)
 	for sx in [-3.2, 3.2]:
-		Mk.box(self, Vector3(0.3, 4.2, 0.3), Vector3(BRIDGE_X + sx, 2.1, -70.0), Mk.mat(Color(0.16, 0.17, 0.19), 0.5, 0.0, 0.6))
-	Mk.box(self, Vector3(6.8, 0.35, 0.35), Vector3(BRIDGE_X, 4.2, -70.0), cy)
-	Mk.text(self, "PUENTE DE LA CONCORDIA", Vector3(BRIDGE_X, 5.4, -70.0), 56, Color(0.35, 0.95, 1.0), 0.011)
-	Mk.text(self, "SOLO CON SELLO", Vector3(BRIDGE_X, 4.7, -70.0), 34, Color(1.0, 0.4, 0.3), 0.009)
-	_poi("puente", Vector3(BRIDGE_X, 0.0, -76.0), "RUTA DEL REMANENTE", "Cruzar el puente", Color(0.6, 1.0, 0.6), 3.0)
-	speakers.append(Vector3(BRIDGE_X + 6.0, 0.0, -62.0))
-	_speaker_pole(Vector3(BRIDGE_X + 6.0, 0.0, -62.0))
+		Mk.box(self, Vector3(0.3, 4.2, 0.3), Vector3(bx + sx, 2.1, bz), Mk.mat(Color(0.16, 0.17, 0.19), 0.5, 0.0, 0.6))
+	Mk.box(self, Vector3(6.8, 0.35, 0.35), Vector3(bx, 4.2, bz), cy)
+	Mk.text(self, "PUENTE DE LA CONCORDIA", Vector3(bx, 5.4, bz), 56, Color(0.35, 0.95, 1.0), 0.011)
+	Mk.text(self, "SOLO CON SELLO", Vector3(bx, 4.7, bz), 34, Color(1.0, 0.4, 0.3), 0.009)
+	_poi("puente", Vector3(bx, 0.0, bz - 6.0), "RUTA DEL REMANENTE", "Cruzar el puente", Color(0.6, 1.0, 0.6), 3.0)
+	_speaker(Vector3(bx + 6.0, 0.0, bz + 8.0))
+	Sfx.loop_at(self, "hum", Vector3(bx + 6.0, 5.2, bz + 8.0), -22.0, 18.0)
 
 
 ## Los personajes con los que se puede hablar. Cada uno tiene su propio aspecto, su voz y su lugar.
-func _npcs() -> void:
+func _npcs(old_block: Rect2) -> void:
 	var cast := [
 		["nina", "Nina «Cero»", Color(0.45, 0.95, 0.7), Vector3(-36.4, 0.0, 45.6), PI * 0.8, {
 			"female": true, "skin": Color(0.72, 0.56, 0.46), "hair": Color(0.07, 0.05, 0.06), "hair_style": "long",
@@ -651,6 +601,8 @@ func _npcs() -> void:
 	]
 	for c in cast:
 		var pos: Vector3 = c[3]
+		if not old_block.has_point(Vector2(pos.x, pos.z)):
+			continue
 		var person := Person.new()
 		person.position = pos
 		person.rotation.y = float(c[4])
@@ -662,18 +614,25 @@ func _npcs() -> void:
 		poi.marker = false
 		poi.set_meta("person", person)
 		poi.set_meta("display", str(c[1]))
-		grid.block_rect(Rect2(pos.x - 0.4, pos.z - 0.4, 0.8, 0.8), 0.3)
+		_block(Rect2(pos.x - 0.4, pos.z - 0.4, 0.8, 0.8), 0.3)
 
 
-## Fuentes de sonido fijas: se oyen a medida que te acercás. Los volúmenes son bajos a propósito.
-func _sound_sources() -> void:
-	Sfx.loop_at(self, "neon", Vector3(40, 3.3, 0.0), -9.0, 22.0)             # Centro de Sellado
-	Sfx.loop_at(self, "neon", Vector3(0, 3.5, 40.0), -13.0, 16.0)            # Farmacia
-	Sfx.loop_at(self, "radio", Vector3(-40, 1.8, -5.0), -12.0, 20.0, 2.5)    # Merendero
-	Sfx.loop_at(self, "generator", Vector3(-31.6, 0.7, 34.0), -9.0, 20.0)    # Club: el generador
-	Sfx.loop_at(self, "radio", Vector3(40, 2.0, -40.0), -15.0, 18.0, 2.5)    # Puesto de control
+## Fuentes de sonido fijas de un sitio: se oyen a medida que te acercás. Los volúmenes son bajos a propósito.
+func _sound_sources(old_block: Rect2) -> void:
+	var fixed := [
+		["neon", Vector3(40, 3.3, 0.0), -9.0, 22.0, 1.0],               # Centro de Sellado
+		["neon", Vector3(0, 3.5, 40.0), -13.0, 16.0, 1.0],              # Farmacia
+		["radio", Vector3(-40, 1.8, -5.0), -12.0, 20.0, 2.5],           # Merendero
+		["generator", Vector3(-31.6, 0.7, 34.0), -9.0, 20.0, 1.0],      # Club: el generador
+		["radio", Vector3(40, 2.0, -40.0), -15.0, 18.0, 2.5],           # Puesto de control
+	]
+	for e in fixed:
+		var p: Vector3 = e[1]
+		if old_block.has_point(Vector2(p.x, p.z)):
+			Sfx.loop_at(self, str(e[0]), p, float(e[2]), float(e[3]), float(e[4]))
 	for sp in speakers:
-		Sfx.loop_at(self, "hum", sp + Vector3(0, 5.2, 0), -22.0, 18.0)       # el altavoz, siempre encendido
+		if sp.x - position.x >= old_block.position.x and sp.x - position.x <= old_block.end.x and sp.z - position.z >= old_block.position.y and sp.z - position.z <= old_block.end.y:
+			Sfx.loop_at(self, "hum", sp - position + Vector3(0, 5.2, 0), -22.0, 18.0)       # el altavoz, siempre encendido
 
 
 func _speaker_pole(p: Vector3) -> void:
@@ -681,24 +640,6 @@ func _speaker_pole(p: Vector3) -> void:
 	if Props.place(self, "Megaphone_01", p + Vector3(0, 5.3, 0), PI * 0.5, 2.4) == null:
 		var horn := Mk.cyl(self, 0.5, 0.12, 0.7, p + Vector3(0, 5.3, 0), Mk.mat(Color(0.7, 0.72, 0.78), 0.4, 0.0, 0.5))
 		horn.rotation_degrees.x = 90.0
-
-
-func _outskirts() -> void:
-	for i in 26:
-		var west := rng.randf() < 0.4
-		var south := rng.randf() < 0.35
-		var pos: Vector2
-		if south:
-			pos = Vector2(rng.randf_range(-62.0, 62.0), rng.randf_range(64.0, 77.0))
-		else:
-			pos = Vector2(rng.randf_range(-78.0, -68.0) if west else rng.randf_range(68.0, 78.0), rng.randf_range(-58.0, 70.0))
-		_house(pos.x, pos.y, rng.randf_range(3.5, 5.5), rng.randf_range(3.5, 5.0), rng.randf_range(2.2, 3.0), PALETTE[rng.randi() % PALETTE.size()])
-
-
-func _boundaries() -> void:
-	_wall(-82.0, -80.0, -80.0, 82.0)
-	_wall(80.0, -80.0, 82.0, 82.0)
-	_wall(-80.0, 80.0, 80.0, 82.0)
 
 
 # ───────────────────────── utilidades ─────────────────────────

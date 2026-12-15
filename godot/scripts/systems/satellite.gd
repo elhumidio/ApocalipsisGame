@@ -7,9 +7,9 @@ extends Node3D
 enum Phase { IDLE, WARN, SWEEP }
 
 const WARN_TIME := 9.0
-const SWEEP_TIME := 11.0
-const SPAN := 100.0          # la franja recorre de -100 a +100 en X
-const BAND := 6.0            # semiancho de la franja
+const SWEEP_TIME := 20.0
+const SPAN := 250.0          # la franja recorre de -250 a +250 en X
+const BAND := 8.0            # semiancho de la franja
 
 var phase := Phase.IDLE
 var timer := 35.0
@@ -21,8 +21,8 @@ var _core: MeshInstance3D
 
 
 func _ready() -> void:
-	_beam = Mk.box(self, Vector3(BAND * 2.0, 30.0, 210.0), Vector3(0, 15.0, 0), Mk.glow(Color(0.35, 0.9, 1.0), 0.13))
-	_core = Mk.box(self, Vector3(0.5, 30.0, 210.0), Vector3(0, 15.0, 0), Mk.glow(Color(0.8, 1.0, 1.0), 0.45))
+	_beam = Mk.box(self, Vector3(BAND * 2.0, 30.0, 520.0), Vector3(0, 15.0, 0), Mk.glow(Color(0.35, 0.9, 1.0), 0.13))
+	_core = Mk.box(self, Vector3(0.5, 30.0, 520.0), Vector3(0, 15.0, 0), Mk.glow(Color(0.8, 1.0, 1.0), 0.45))
 	_beam.visible = false
 	_core.visible = false
 

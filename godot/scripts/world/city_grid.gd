@@ -1,11 +1,11 @@
 class_name CityGrid
 extends RefCounted
 ## Grilla de caminos de la ciudad (A* en 2D). Las máquinas terrestres buscan ruta por las calles
-## en lugar de chocar contra las casas. Celdas de 2 m sobre un mapa de 160 × 160 m.
+## en lugar de chocar contra las casas. Celdas de 2 m sobre un mapa de 480 × 480 m (La Boca real).
 
 const CELL := 2.0
-const HALF := 80.0
-const N := 80
+const HALF := 240.0
+const N := 240
 
 var astar := AStarGrid2D.new()
 
@@ -68,3 +68,39 @@ func random_free(rng: RandomNumberGenerator) -> Vector3:
 		if not astar.is_point_solid(c):
 			return Vector3(-HALF + (c.x + 0.5) * CELL, 0.0, -HALF + (c.y + 0.5) * CELL)
 	return Vector3.ZERO
+
+
+## Marca como intransitable el interior de un polígono (relleno por filas).
+func block_polygon(poly: PackedVector2Array) -> void:
+	if poly.size() < 3:
+		return
+	var lo := INF
+	var hi := -INF
+	for p in poly:
+		lo = minf(lo, p.y)
+		hi = maxf(hi, p.y)
+	var r0 := clampi(floori((lo + HALF) / CELL), 0, N - 1)
+	var r1 := clampi(floori((hi + HALF) / CELL), 0, N - 1)
+	for r in range(r0, r1 + 1):
+		var zc := -HALF + (r + 0.5) * CELL
+		var xs: Array[float] = []
+		for i in poly.size():
+			var a := poly[i]
+			var b := poly[(i + 1) % poly.size()]
+			if (a.y <= zc and b.y > zc) or (b.y <= zc and a.y > zc):
+				xs.append(a.x + (zc - a.y) / (b.y - a.y) * (b.x - a.x))
+		xs.sort()
+		for k in range(0, xs.size() - 1, 2):
+			var c0 := clampi(floori((xs[k] + HALF) / CELL), 0, N - 1)
+			var c1 := clampi(floori((xs[k + 1] + HALF) / CELL), 0, N - 1)
+			for c in range(c0, c1 + 1):
+				astar.set_point_solid(Vector2i(c, r), true)
+
+
+## Vuelve transitable un rectángulo (el arranque del puente, por ejemplo).
+func clear_rect(r: Rect2) -> void:
+	var a := cell_of(Vector3(r.position.x, 0.0, r.position.y))
+	var b := cell_of(Vector3(r.end.x, 0.0, r.end.y))
+	for x in range(a.x, b.x + 1):
+		for y in range(a.y, b.y + 1):
+			astar.set_point_solid(Vector2i(x, y), false)

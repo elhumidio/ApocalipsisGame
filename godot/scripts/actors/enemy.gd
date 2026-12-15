@@ -168,7 +168,7 @@ func _on_full_awareness() -> void:
 func _on_alert(pos: Vector3, _source: String) -> void:
 	if state == State.CHASE or state == State.FLEE:
 		return
-	if global_position.distance_to(pos) <= 75.0:
+	if global_position.distance_to(pos) <= 160.0:
 		_investigate(pos)
 
 

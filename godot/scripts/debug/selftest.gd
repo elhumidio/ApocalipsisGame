@@ -150,7 +150,7 @@ func _run_tests() -> void:
 	var farm := _poi("farmacia")
 	var path := Game.grid.find_path(main.builder.spawn_player, farm.global_position)
 	_check("A*: ruta del sótano a la farmacia", path.size() > 3, "puntos=%d" % path.size())
-	var bridge := Game.grid.find_path(main.builder.spawn_player, Vector3(20, 0, -60))
+	var bridge := Game.grid.find_path(main.builder.spawn_player, Vector3(main.builder.bridge_x, 0, main.builder.bridge_z + 10.0))
 	_check("A*: ruta del sótano al puente", bridge.size() > 5, "puntos=%d" % bridge.size())
 
 	Game.capturing = true         # que las pruebas de percepción no disparen capturas
@@ -174,7 +174,7 @@ func _test_detection(player: Player) -> void:
 	var drones := _units_of("drone")
 	_check("hay drones", drones.size() == 3, str(drones.size()))
 	var drone: Drone = drones[0]
-	var street := Vector3(0, 0, 16)
+	var street := _w(0, 16)
 	drone.patrol = PackedVector3Array()
 	drone.global_position = street
 	player.global_position = street + Vector3(2, 0, 0)
@@ -222,9 +222,9 @@ func _test_line_of_sight(player: Player) -> void:
 	await _wait(0.5)
 	_check("una casa entre ambos tapa la línea de visión", not dog.sees_player)
 	# Sin casa de por medio, en la calle, sí.
-	dog.global_position = Vector3(10, 0, 16)
+	dog.global_position = _w(0, 16) + Vector3(10, 0, 0)
 	dog.heading = -PI / 2.0
-	player.global_position = Vector3(5, 0, 16)
+	player.global_position = _w(0, 16) + Vector3(5, 0, 0)
 	await _wait(0.5)
 	var eye := dog.global_position + Vector3(0, dog.eye_height, 0)
 	var tp := player.global_position + Vector3(0, 1.0, 0)
@@ -247,8 +247,9 @@ func _test_satellite(player: Player) -> void:
 	sat.timer = 0.01
 	await _wait(0.3)
 	_check("el barrido empieza", sat.phase == Satellite.Phase.SWEEP, "fase=%d" % sat.phase)
-	var px := 0.0
-	player.global_position = Vector3(px, 0, 16)
+	var spot := _w(0, 16)
+	var px := spot.x
+	player.global_position = spot
 	var k := (px / (Satellite.SPAN * sat.dir) + 1.0) * 0.5
 	sat.timer = Satellite.SWEEP_TIME * (1.0 - k) + 0.25
 	Game.heat = 0.0
@@ -284,6 +285,11 @@ func _test_places(player: Player) -> void:
 	_prefer = ""
 	_check("dormir salta hasta el amanecer", Game.day == day0 + 1 and Game.hour >= 5.9 and Game.hour < 7.0, "día=%d hora=%.1f" % [Game.day, Game.hour])
 	# Cruzar el puente con Lucía curada termina en la fuga
+	_prefer = "end"
+	_prefer = "leave"
+	_auto = true
+	await _wait_until(func() -> bool: return not Game.ui_open, 10.0)
+	_auto = false
 	_prefer = "end"
 	var done := [false]
 	_run_poi(_poi("puente"), done)
@@ -366,7 +372,7 @@ func _test_mobility(player: Player) -> void:
 	player.crouched = false
 	player.stamina = 100.0
 	player.exhausted = false
-	_teleport(Vector3(0, 0, 8))
+	_teleport(_s("plaza", 0, 8))
 	await _wait(0.4)
 	var y0 := player.global_position.y
 	player.request_jump()
@@ -383,7 +389,7 @@ func _test_mobility(player: Player) -> void:
 		if poi.where != "scav" or tries >= 8:
 			continue
 		tries += 1
-		var box: Vector3 = poi.position - Vector3(0, 0, 1.0)  # el cajón está 1 m detrás de su punto
+		var box: Vector3 = poi.global_position - Vector3(0, 0, 1.0)  # el cajón está 1 m detrás de su punto
 		player.global_position = box + Vector3(0, 0.05, -1.05)
 		player.velocity = Vector3.ZERO
 		await _wait(0.3)
@@ -400,7 +406,7 @@ func _test_mobility(player: Player) -> void:
 			break
 	_check("trepar: sube a un cajón bajo", climbed, "intentos=%d" % tries)
 	# deslizarse y achicar la cápsula
-	_teleport(Vector3(0, 0, 8))
+	_teleport(_s("plaza", 0, 8))
 	await _wait(0.5)
 	player.velocity = Vector3(player.RUN, 0, 0)
 	player._start_slide()
@@ -484,6 +490,15 @@ func _shot(file_name: String) -> void:
 	print("[SHOT] ", file_name, "  fps=", Engine.get_frames_per_second(), "  draw_calls=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), "  prims=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 
 
+## Puntos del diseño original llevados a La Boca real: sobre una calle, dentro de un sitio o junto al puente.
+func _w(x: float, z: float) -> Vector3:
+	return CityBuilder.to_world(Vector3(x, 0.0, z))
+
+
+func _s(kind: String, x: float, z: float) -> Vector3:
+	return Vector3(x, 0.0, z) + (main.builder.site_offsets[kind] as Vector3)
+
+
 func _teleport(pos: Vector3) -> void:
 	main.player.global_position = pos
 	main.cam_rig.global_position = pos
@@ -499,21 +514,21 @@ func _run_shots() -> void:
 	Game.capturing = false
 	await _wait(1.2)
 	await _shot("02_sotano_dia")
-	_teleport(Vector3(0, 0, 8))
+	_teleport(_s("plaza", 0, 8))
 	Game.hour = 12.0
 	await _wait(1.0)
 	await _shot("03_plaza_dia")
-	_teleport(Vector3(40, 0, 8))
+	_teleport(_s("quiosco", 40, 8))
 	Game.hour = 22.0
 	await _wait(1.2)
 	await _shot("04_quiosco_noche")
-	_teleport(Vector3(20, 0, -52))
+	_teleport(Vector3(main.builder.bridge_x, 0, main.builder.bridge_z + 18.0))
 	await _wait(1.0)
 	await _shot("05_puente_noche")
 	var drone: Drone = _units_of("drone")[0]
 	drone.patrol = PackedVector3Array()
-	drone.global_position = Vector3(20, 0, -44)
-	_teleport(Vector3(21, 0, -44))
+	drone.global_position = Vector3(main.builder.bridge_x, 0, main.builder.bridge_z + 26.0)
+	_teleport(Vector3(main.builder.bridge_x + 1.0, 0, main.builder.bridge_z + 26.0))
 	main.player.crouched = false
 	Game.capturing = true
 	await _wait(0.7)
@@ -528,12 +543,12 @@ func _run_shots() -> void:
 	await _wait(0.2)
 	main.satellite.timer = 0.01
 	await _wait(1.0)
-	_teleport(Vector3(-40, 0, 44))
+	_teleport(_s("base", -40, 44))
 	main.satellite.timer = 6.0
 	await _wait(1.0)
 	await _shot("07_barrido_satelite")
 	Game.hour = 14.0
-	_teleport(Vector3(0, 0, 38))
+	_teleport(_s("farmacia", 0, 38))
 	var ev := Content.pick_event("farmacia")
 	if ev.is_empty():
 		ev = main._fallback_event("farmacia")
@@ -550,7 +565,7 @@ func _run_shots() -> void:
 ## para revisar de cerca escala, orientación y materiales.
 func _closeups() -> void:
 	Game.hour = 12.0
-	_teleport(Vector3(0, 0, 8))
+	_teleport(_s("plaza", 0, 8))
 	var plan := [
 		["covered_car", "09_auto", Vector3(4.5, 2.6, 6.0)],
 		["Barrel_01", "10_barriles", Vector3(1.6, 1.2, 2.2)],
@@ -589,7 +604,7 @@ func _dog_closeups(cam: Camera3D) -> void:
 	var d: Dog = dogs[0]
 	d.patrol = PackedVector3Array()
 	d.set_physics_process(false)
-	d.global_position = Vector3(0, 0, 8)
+	d.global_position = _s("plaza", 0, 8)
 	var views := [
 		["15_perro_costado", 0.0, Vector3(3.4, 0.8, 0.0)],
 		["16_perro_trote", 0.8, Vector3(2.6, 0.7, 2.0)],
@@ -613,7 +628,7 @@ func _drone_closeups(cam: Camera3D) -> void:
 	var d: Drone = drones[0]
 	d.patrol = PackedVector3Array()
 	d.set_physics_process(false)
-	d.global_position = Vector3(0, 0, 8)
+	d.global_position = _s("plaza", 0, 8)
 	d.rotation.y = 0.0
 	var views := [
 		["18_dron_costado", Vector3(2.6, 0.3, 0.0)],
@@ -631,15 +646,23 @@ func _drone_closeups(cam: Camera3D) -> void:
 ## La calle a la altura de los ojos (1,62 m): fachadas, puertas, ventanas y carteles de cerca.
 func _street_views(cam: Camera3D) -> void:
 	var views := [
-		["21_fachadas_dia", 12.0, Vector3(-44, 1.62, 57.5), Vector3(-44, 1.8, 48)],
-		["22_fachadas_noche", 22.0, Vector3(-44, 1.62, 57.5), Vector3(-44, 1.8, 48)],
-		["23_farmacia_calle", 15.0, Vector3(4, 1.62, 49), Vector3(0, 2.4, 38)],
-		["24_sellado_calle", 21.5, Vector3(40, 1.62, 9), Vector3(40, 2.6, -2)],
-		["27_plaza_arboles", 15.0, Vector3(0, 1.62, 9), Vector3(-3, 4.0, -8)],
-		["28_arbol_cerca", 13.0, Vector3(-9.5, 1.62, 3.5), Vector3(-9.5, 3.5, -3.0)],
-		["29_fila_sellado", 15.0, Vector3(32.0, 1.62, 11.5), Vector3(38.0, 1.4, 6.0)],
-		["30_fila_cerca", 15.0, Vector3(36.0, 1.5, 9.0), Vector3(37.0, 1.3, 6.0)],
-		["31_rosa_lejos", 15.0, Vector3(-37.6, 1.62, 6.0), Vector3(-37.6, 1.3, 0.2)],
+		["21_fachadas_dia", 12.0, _s("base", -44, 57.5) + Vector3(0, 1.62, 0), _s("base", -44, 48) + Vector3(0, 1.8, 0)],
+		["22_fachadas_noche", 22.0, _s("base", -44, 57.5) + Vector3(0, 1.62, 0), _s("base", -44, 48) + Vector3(0, 1.8, 0)],
+		["23_farmacia_calle", 15.0, _s("farmacia", 4, 49) + Vector3(0, 1.62, 0), _s("farmacia", 0, 38) + Vector3(0, 2.4, 0)],
+		["24_sellado_calle", 21.5, _s("quiosco", 40, 9) + Vector3(0, 1.62, 0), _s("quiosco", 40, -2) + Vector3(0, 2.6, 0)],
+		["27_plaza_arboles", 15.0, _s("plaza", 0, 9) + Vector3(0, 1.62, 0), _s("plaza", -3, -8) + Vector3(0, 4.0, 0)],
+		["28_arbol_cerca", 13.0, _s("plaza", -9.5, 3.5) + Vector3(0, 1.62, 0), _s("plaza", -9.5, -3.0) + Vector3(0, 3.5, 0)],
+		["29_fila_sellado", 15.0, _s("quiosco", 32.0, 11.5) + Vector3(0, 1.62, 0), _s("quiosco", 38.0, 6.0) + Vector3(0, 1.4, 0)],
+		["30_fila_cerca", 15.0, _s("quiosco", 36.0, 9.0) + Vector3(0, 1.5, 0), _s("quiosco", 37.0, 6.0) + Vector3(0, 1.3, 0)],
+		["31_rosa_lejos", 15.0, _s("comedor", -37.6, 6.0) + Vector3(0, 1.62, 0), _s("comedor", -37.6, 0.2) + Vector3(0, 1.3, 0)],
+		["32_calle_dia", 15.0, Vector3(-60, 1.7, 40), Vector3(-60, 3.0, -30)],
+		["33_calle_noche", 22.5, Vector3(-60, 1.7, 40), Vector3(-60, 3.0, -30)],
+		["34_costa", 16.0, Vector3(0, 1.7, -130), Vector3(-30, 1.0, -190)],
+		["35_puente_lejos", 17.0, Vector3(-30, 6.0, -120), Vector3(-60, 2.0, -200)],
+		["36_cruce", 14.0, Vector3(82, 1.7, 100), Vector3(30, 3.0, 40)],
+		["37_vias", 11.0, Vector3(200, 1.7, 0), Vector3(240, 2.0, 60)],
+		["38_fachada_oeste", 15.0, Vector3(-60, 1.7, 0), Vector3(-90, 3.0, 0)],
+		["39_fachada_este", 15.0, Vector3(-60, 1.7, 0), Vector3(-30, 3.0, 0)],
 	]
 	for v in views:
 		Game.hour = v[1]
