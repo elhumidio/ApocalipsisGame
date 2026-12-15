@@ -87,6 +87,7 @@ func _build_world() -> void:
 	builder.build()
 	Game.grid = builder.grid
 	daynight.lamp_mats.assign(builder.lamp_mats)
+	daynight.lamp_spots.assign(builder.lamp_spots)
 	daynight.night_nodes.assign(builder.night_nodes)
 
 	player = Player.new()

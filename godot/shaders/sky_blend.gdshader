@@ -9,6 +9,7 @@ uniform vec3 weights = vec3(1.0, 0.0, 0.0);   // día, atardecer, noche (suman 1
 uniform vec3 energy = vec3(1.0);              // brillo propio de cada cielo
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float az_offset = 0.0;                // radianes
+uniform float sun_vis = 0.6;                  // cuánto se ve el sol a través de las nubes (0 de noche)
 
 void sky() {
 	vec3 d = EYEDIR;
@@ -19,5 +20,8 @@ void sky() {
 	if (weights.x > 0.002) col += textureLod(day_tex, uv, 0.0).rgb * energy.x * weights.x;
 	if (weights.y > 0.002) col += textureLod(dusk_tex, uv, 0.0).rgb * energy.y * weights.y;
 	if (weights.z > 0.002) col += textureLod(night_tex, uv, 0.0).rgb * energy.z * weights.z;
+	// disco del sol con su halo: detrás de las nubes es un brillo, no un círculo recortado
+	float s = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
+	col += LIGHT0_COLOR * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.35 + pow(s, 6.0) * 0.05) * sun_vis;
 	COLOR = col * tint;
 }

@@ -18,6 +18,9 @@ var sky_sm: ShaderMaterial                  # cielo HDRI
 var _sky_key := Vector3i(-999, -999, -999)
 var lamp_mats: Array[StandardMaterial3D] = []
 var night_nodes: Array[Node3D] = []
+var lamp_spots: Array[Vector3] = []           # dónde hay farolas (se encienden las más cercanas al jugador)
+var _pool: Array[SpotLight3D] = []
+var _pool_clock := 0.0
 
 
 func setup(parent: Node3D) -> void:
@@ -55,11 +58,45 @@ func setup(parent: Node3D) -> void:
 	sun.shadow_bias = 0.05
 	parent.add_child(sun)
 	Quality.apply(env, sun, parent.get_viewport())
+	for i in 10:
+		var sp := SpotLight3D.new()
+		sp.rotation_degrees = Vector3(-90, 0, 0)
+		sp.spot_angle = 64.0
+		sp.spot_angle_attenuation = 1.3
+		sp.spot_range = 12.0
+		sp.light_color = Color(1.0, 0.78, 0.48)
+		sp.shadow_enabled = false
+		sp.visible = false
+		parent.add_child(sp)
+		_pool.append(sp)
 	apply()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	apply()
+	_pool_clock -= delta
+	if _pool_clock <= 0.0:
+		_pool_clock = 0.4
+		_assign_lamps()
+
+
+## Las diez farolas más cercanas al jugador tienen luz de verdad (las demás solo brillan): así se ven charcos de luz en el
+## suelo, en las paredes y en la niebla sin pagar una luz por farola.
+func _assign_lamps() -> void:
+	var night := 1.0 - Game.daylight()
+	var on := night > 0.3 and Game.player != null
+	for sp in _pool:
+		sp.visible = on
+	if not on:
+		return
+	var from: Vector3 = Game.player.global_position
+	var best: Array = []
+	for p in lamp_spots:
+		best.append([p.distance_squared_to(from), p])
+	best.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in mini(_pool.size(), best.size()):
+		_pool[i].global_position = (best[i][1] as Vector3) + Vector3(0, 4.9, 0)
+		_pool[i].light_energy = lerpf(0.0, 9.0, smoothstep(0.3, 0.8, night))
 
 
 func _hdri_sky() -> ShaderMaterial:
@@ -99,14 +136,23 @@ func apply() -> void:
 		sun.rotation_degrees = Vector3(-(12.0 + 50.0 * sin(PI * t)), -40.0 + 80.0 * t, 0.0)
 	else:
 		sun.rotation_degrees = Vector3(-38.0, 150.0, 0.0)          # la luna
-	sun.light_color = Color(1.0, 0.8, 0.6).lerp(Color(0.5, 0.62, 1.0), n)
-	sun.light_energy = lerpf(1.1, 2.6, dl)
-	sun.light_volumetric_fog_energy = lerpf(0.15, 0.6, dl)
-	env.ambient_light_color = Color(0.5, 0.54, 0.62).lerp(Color(0.3, 0.38, 0.62), n)
-	env.ambient_light_energy = lerpf(2.0, 1.2, dl)
-	var haze := Color(0.46, 0.48, 0.5).lerp(Color(0.05, 0.07, 0.13), n)
-	env.fog_light_color = haze
-	env.fog_density = lerpf(0.006, 0.009, n)
+	# El sol se pone más anaranjado cuanto más bajo está; a mediodía es casi blanco y bien fuerte (sombras con carácter).
+	var t_day := clampf((Game.hour - 6.0) / 14.0, 0.0, 1.0)
+	var warmth := pow(1.0 - sin(PI * t_day), 1.6)
+	var sun_day := Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.55, 0.28), warmth)
+	sun.light_color = sun_day.lerp(Color(0.5, 0.62, 1.0), n)
+	sun.light_energy = lerpf(1.0, 2.8, dl)
+	env.tonemap_exposure = lerpf(1.25, 0.85, dl)           # de día la escena clara se quemaba
+	sun.light_volumetric_fog_energy = lerpf(0.1, 0.45, dl)
+	env.ambient_light_color = Color(0.55, 0.6, 0.7).lerp(Color(0.3, 0.38, 0.62), n)
+	env.ambient_light_energy = lerpf(1.9, 0.8, dl)
+	var haze := Color(0.62, 0.66, 0.72).lerp(Color(0.05, 0.07, 0.13), n)
+	env.fog_light_color = haze.lerp(Color(0.85, 0.6, 0.42), warmth * dl * 0.6)
+	env.fog_density = lerpf(0.0045, 0.009, n)
+	env.fog_aerial_perspective = 0.35
+	env.fog_sky_affect = 0.4
+	if sky_sm != null:
+		sky_sm.set_shader_parameter("sun_vis", lerpf(0.0, 0.7, smoothstep(0.1, 0.5, dl)))
 	if sky_sm != null:
 		_apply_hdri(dl)
 	else:
@@ -119,4 +165,4 @@ func apply() -> void:
 	for m in lamp_mats:
 		m.emission_energy_multiplier = lamp
 	for node in night_nodes:
-		node.visible = n > 0.35
+		node.visible = n > 0.35 and not (node.has_meta("low_only") and Quality.level >= 2)

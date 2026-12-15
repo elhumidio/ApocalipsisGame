@@ -45,11 +45,11 @@ static func apply(env: Environment, sun: DirectionalLight3D, vp: Viewport) -> vo
 	env.sdfgi_bounce_feedback = 0.5
 	# Niebla volumétrica: los conos de los focos y los haces de los drones se vuelven visibles en el aire.
 	env.volumetric_fog_enabled = l >= 2
-	env.volumetric_fog_density = 0.006
-	env.volumetric_fog_albedo = Color(0.55, 0.6, 0.72)
-	env.volumetric_fog_length = 70.0
+	env.volumetric_fog_density = 0.0035
+	env.volumetric_fog_albedo = Color(0.75, 0.8, 0.9)
+	env.volumetric_fog_length = 90.0
 	env.volumetric_fog_gi_inject = 0.4
-	env.volumetric_fog_anisotropy = 0.55
+	env.volumetric_fog_anisotropy = 0.6
 	env.volumetric_fog_ambient_inject = 0.0
 	# Sombras del sol/luna: más divisiones y atlas más grande = bordes más nítidos de cerca.
 	if sun != null:

@@ -68,6 +68,7 @@ var pois: Array[Poi] = []
 var buildings: Array[Rect2] = []            # huellas de edificios (para el minimapa)
 var speakers: Array[Vector3] = []           # altavoces de la Iglesia (presión de fe)
 var lamp_mats: Array[StandardMaterial3D] = []
+var lamp_spots: Array[Vector3] = []          # posición (suelo) de cada farola
 var night_nodes: Array[Node3D] = []
 var spawn_player := Vector3(-40.0, 0.0, 46.5)
 
@@ -86,6 +87,7 @@ var _glass_xf: Array = []
 var _sill_xf: Array = []
 var _ac_xf: Array = []
 var _wlamp_xf: Array = []
+var _tree_xf: Array = []                   # por variante de TreeFactory
 
 
 func build() -> void:
@@ -265,7 +267,9 @@ func _street_dressing() -> void:
 	cone_mesh.height = 5.4
 	cone_mesh.radial_segments = 10
 	cone_mesh.rings = 1
-	night_nodes.append(_mm(cone_mesh, lamp_cones, [], Mk.glow(Color(1.0, 0.85, 0.55), 0.06)))
+	var cones := _mm(cone_mesh, lamp_cones, [], Mk.glow(Color(1.0, 0.85, 0.55), 0.04))
+	cones.set_meta("low_only", true)          # con niebla volumétrica y luces reales ya no hace falta el cono falso
+	night_nodes.append(cones)
 	# Autos abandonados sobre el borde de las calles
 	for i in 16:
 		var on_x := rng.randf() < 0.5
@@ -321,6 +325,7 @@ func _street_props() -> void:
 
 
 func _add_lamp(p: Vector3, poles: Array, cones: Array) -> void:
+	lamp_spots.append(p)
 	poles.append(Transform3D(Basis(), p + Vector3(0, 2.5, 0)))
 	cones.append(Transform3D(Basis(), p + Vector3(0, 2.7, 0)))
 
@@ -405,9 +410,13 @@ func _shed(c: Vector2, w: float, d: float) -> void:
 
 
 func _tree(c: Vector2) -> void:
-	Mk.cyl(self, 0.18, 0.28, 3.2, Vector3(c.x, 1.6, c.y), Mk.mat(Color(0.2, 0.14, 0.1), 1.0))
-	var crown := Mk.ball(self, 2.3, Vector3(c.x, 4.3, c.y), Mk.mat(Color(0.1, 0.2, 0.1), 1.0))
-	crown.scale = Vector3(1.0, 0.75, 1.0)
+	if _tree_xf.is_empty():
+		for i in TreeFactory.COUNT:
+			_tree_xf.append([])
+	var variant := TreeFactory.pick(rng.randf())
+	var yaw := rng.randf() * TAU
+	var k := rng.randf_range(0.85, 1.2)
+	(_tree_xf[variant] as Array).append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(k, k * rng.randf_range(0.92, 1.1), k)), Vector3(c.x, 0.0, c.y)))
 	_collider(c.x, c.y, 0.6, 0.6, 3.0)
 	Game.cover_rects.append(Rect2(c.x - 2.4, c.y - 2.4, 4.8, 4.8))
 	grid.block_rect(Rect2(c.x - 0.4, c.y - 0.4, 0.8, 0.8), 0.3)
@@ -753,6 +762,9 @@ func _flush() -> void:
 	win.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	win.albedo_color = Color(1.0, 0.78, 0.4)
 	night_nodes.append(_mm(quad, _win_xf, [], win))
+	for v in _tree_xf.size():
+		if not (_tree_xf[v] as Array).is_empty():
+			_mm(TreeFactory.mesh(v), _tree_xf[v], [], null)
 	var door_box := BoxMesh.new()
 	door_box.size = Vector3.ONE
 	var door_mat := Mk.mat(Color.WHITE, 0.7, 0.0, 0.1)
