@@ -43,6 +43,7 @@ var capturing := false
 var ui_open := false
 var time_scale := 1.0
 var skip_title := false
+var first_person := true          # cámara en primera persona; `--topdown` vuelve a la cenital
 
 
 func _ready() -> void:
@@ -232,6 +233,10 @@ func _register_inputs() -> void:
 	_action("move_down", [KEY_S, KEY_DOWN], [], [[JOY_AXIS_LEFT_Y, 1.0]])
 	_action("move_left", [KEY_A, KEY_LEFT], [], [[JOY_AXIS_LEFT_X, -1.0]])
 	_action("move_right", [KEY_D, KEY_RIGHT], [], [[JOY_AXIS_LEFT_X, 1.0]])
+	_action("look_left", [], [], [[JOY_AXIS_RIGHT_X, -1.0]])
+	_action("look_right", [], [], [[JOY_AXIS_RIGHT_X, 1.0]])
+	_action("look_up", [], [], [[JOY_AXIS_RIGHT_Y, -1.0]])
+	_action("look_down", [], [], [[JOY_AXIS_RIGHT_Y, 1.0]])
 	_action("run", [KEY_SHIFT], [JOY_BUTTON_RIGHT_SHOULDER])
 	_action("crouch", [KEY_C, KEY_CTRL], [JOY_BUTTON_B])
 	_action("interact", [KEY_E], [JOY_BUTTON_A])

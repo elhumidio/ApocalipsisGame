@@ -7,6 +7,10 @@ extends CharacterBody3D
 const WALK := 3.4
 const CROUCH := 1.7
 const RUN := 6.0
+const EYE_STAND := 1.62          # altura de los ojos de pie (primera persona)
+const EYE_CROUCH_DROP := 0.55
+const MOUSE_SENS := 0.0022
+const PITCH_MAX := 1.45
 
 var stamina := 100.0
 var exhausted := false
@@ -15,6 +19,14 @@ var hidden := false
 var praying := false
 var autopilot := Vector3.ZERO        # solo para pruebas automáticas
 var near: Node = null
+var look_yaw := 0.0              # hacia dónde mira (primera persona); 0 mira hacia -Z
+var look_pitch := 0.0
+var fp_moving := false
+var fp_speed := 0.0
+var bob_phase: float:
+	get:
+		return _bob
+var _cursor_free := false        # ESC suelta el mouse para poder salir de la ventana
 
 var _body: Node3D
 var _legs: Array[Node3D] = []
@@ -77,12 +89,50 @@ func _build_model() -> void:
 	_flash.light_energy = 4.0
 	_flash.light_color = Color(1.0, 0.95, 0.8)
 	_flash.visible = false
-	_body.add_child(_flash)
+	if Game.first_person:
+		# La linterna sale de los ojos y el cuerpo solo proyecta sombra (no se ve desde adentro).
+		add_child(_flash)
+		_flash.rotation_degrees = Vector3.ZERO
+		_flash.position = Vector3(0, EYE_STAND, 0)
+		_shadows_only(_body)
+	else:
+		_body.add_child(_flash)
+
+
+func _shadows_only(n: Node) -> void:
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	for c in n.get_children():
+		_shadows_only(c)
+
+
+func eye_height() -> float:
+	return EYE_STAND - EYE_CROUCH_DROP * _crouch_k
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not Game.first_person:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		_cursor_free = not _cursor_free
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		look_yaw -= event.relative.x * MOUSE_SENS
+		look_pitch = clampf(look_pitch - event.relative.y * MOUSE_SENS, -PITCH_MAX, PITCH_MAX)
+
+
+func _apply_mouse(active: bool) -> void:
+	if not Game.first_person:
+		return
+	var want := Input.MOUSE_MODE_CAPTURED if (active and not _cursor_free) else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != want:
+		Input.mouse_mode = want
 
 
 func _physics_process(delta: float) -> void:
 	var active := Game.running and not Game.ui_open and not Game.capturing
+	_apply_mouse(active)
 	if not active:
+		fp_moving = false
 		velocity.x = 0.0
 		velocity.z = 0.0
 		Game.player_noise = 0.0
@@ -93,6 +143,12 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(Input.get_axis("move_left", "move_right"), 0.0, Input.get_axis("move_up", "move_down"))
 	if autopilot != Vector3.ZERO:
 		dir = autopilot
+	if Game.first_person:
+		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		look_yaw -= look.x * 2.6 * delta
+		look_pitch = clampf(look_pitch - look.y * 2.0 * delta, -PITCH_MAX, PITCH_MAX)
+		if autopilot == Vector3.ZERO:
+			dir = Basis(Vector3.UP, look_yaw) * dir
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 	if hidden:
@@ -133,7 +189,10 @@ func _physics_process(delta: float) -> void:
 	_gravity(delta)
 	move_and_slide()
 
-	if moving:
+	if Game.first_person:
+		_face = look_yaw + PI
+		_body.rotation.y = _face
+	if moving and not Game.first_person:
 		_face = lerp_angle(_face, atan2(dir.x, dir.z), clampf(12.0 * delta, 0.0, 1.0))
 		_body.rotation.y = _face
 
@@ -179,6 +238,11 @@ func _find_near() -> void:
 		if not n.can_interact():
 			continue
 		var d := global_position.distance_to(n.global_position)
+		if Game.first_person and d > 1.2:
+			var to: Vector3 = n.global_position - global_position
+			to.y = 0.0
+			if to.normalized().dot(Vector3(-sin(look_yaw), 0.0, -cos(look_yaw))) < 0.35:
+				continue
 		if d < float(n.reach) and d < best:
 			best = d
 			near = n
@@ -209,6 +273,8 @@ func set_hidden(v: bool) -> void:
 
 
 func _animate(delta: float, moving: bool, speed: float) -> void:
+	fp_moving = moving
+	fp_speed = speed
 	_bob += delta * (speed * 2.4 if moving else 0.0)
 	var amp := 0.7 * clampf(speed / RUN, 0.2, 1.0) if moving else 0.0
 	_legs[0].rotation.x = sin(_bob) * amp

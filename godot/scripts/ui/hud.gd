@@ -148,6 +148,9 @@ class MiniMap extends Control:
 			var pp := _m(pl.global_position)
 			draw_circle(pp, 4.0, Color(1.0, 0.7, 0.25))
 			draw_arc(pp, 6.5, 0.0, TAU, 20, Color(1, 1, 1, 0.5), 1.0)
+			if Game.first_person:
+				var yaw: float = (pl as Player).look_yaw
+				draw_line(pp, pp + Vector2(-sin(yaw), -cos(yaw)) * 16.0, Color(1.0, 0.7, 0.25), 2.0)
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.25), false, 1.0)
 
 	func _kind_color(kind: String) -> Color:
@@ -287,7 +290,7 @@ func _build_bottom(root: Control) -> void:
 	_prompt_panel.visible = false
 	bottom.add_child(_prompt_panel)
 
-	_hint = Ui.label("WASD mover · SHIFT correr · C agacharse · E interactuar · Q orar · G tirar chatarra · F linterna", 13, Color(0.75, 0.78, 0.85, 0.9), true)
+	_hint = Ui.label("WASD mover · RATÓN mirar · SHIFT correr · C agacharse · E interactuar · Q orar · G tirar chatarra · F linterna", 13, Color(0.75, 0.78, 0.85, 0.9), true)
 	_hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_hint.position = Vector2(16, -30)
 	root.add_child(_hint)

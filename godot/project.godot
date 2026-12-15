@@ -1,9 +1,9 @@
-; Proyecto Godot de «SIN MARCA». Abrir con Godot 4.4+ (probado con 4.8).
+; Proyecto Godot de «TRIBULATION GAME». Abrir con Godot 4.4+ (probado con 4.8).
 config_version=5
 
 [application]
 
-config/name="SIN MARCA"
+config/name="TRIBULATION GAME"
 config/description="Sigilo y supervivencia en mundo abierto contra Damian.NET"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.4", "Forward Plus")

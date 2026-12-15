@@ -35,6 +35,8 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--quality="):
 			Quality.level = clampi(int(a.substr(10)), 0, Quality.NAMES.size() - 1)
+	var testing := "--selftest" in args or "--shots" in args
+	Game.first_person = not ("--topdown" in args or (testing and not "--fp" in args))
 	_build_world()
 	if "--selftest" in args or "--shots" in args:
 		test_mode = true

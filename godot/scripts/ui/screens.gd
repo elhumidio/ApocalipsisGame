@@ -86,7 +86,7 @@ func title() -> void:
 	stack.custom_minimum_size = Vector2(900, 130)
 	v.add_child(stack)
 	for spec in [[Color(0.1, 0.9, 1.0, 0.7)], [Color(1.0, 0.15, 0.15, 0.7)], [Color(1, 1, 1, 1)]]:
-		var l := Ui.label("SIN MARCA", 108, spec[0])
+		var l := Ui.label("TRIBULATION GAME", 84, spec[0])
 		l.add_theme_constant_override("outline_size", 0)
 		l.set_anchors_preset(Control.PRESET_FULL_RECT)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

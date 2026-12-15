@@ -1,4 +1,6 @@
-# SIN MARCA (ApocalipsisGame)
+# TRIBULATION GAME (ApocalipsisGame)
+
+Antes se llamaba «SIN MARCA». Desde dic-2026 el título es **Tribulation Game** y el juego pasó a **primera persona**.
 
 Este repositorio tiene dos cosas:
 
@@ -33,7 +35,7 @@ Instalar Godot: `winget install GodotEngine.GodotEngine`. Ubicar el ejecutable c
 (`..._console.exe` muestra la salida; el otro abre sin consola). Abajo, `$GODOT` es ese ejecutable.
 
 1. **Primera vez** (y tras agregar scripts con `class_name`): `& $GODOT --headless --path godot --import`. La caché `.godot/` no está en el repositorio.
-2. **Jugar**: `& $GODOT --path godot -- --quality=3`. Calidad 0 (Bajo) a 3 (Ultra, por defecto); **F10** la cambia en juego. Controles: WASD, SHIFT correr, C agacharse, E interactuar, Q orar, G tirar chatarra, F linterna. En el título, ESPACIO.
+2. **Jugar**: `& $GODOT --path godot -- --quality=3`. Calidad 0 (Bajo) a 3 (Ultra, por defecto); **F10** la cambia en juego. Controles: WASD, RATÓN mirar (o stick derecho), SHIFT correr, C agacharse, E interactuar (el objeto tiene que estar delante), Q orar, G tirar chatarra, F linterna, ESC suelta/captura el mouse. En el título, ESPACIO. La cámara cenital sigue disponible con `--topdown`; las pruebas y las capturas la usan por defecto, y `--fp` fuerza la primera persona en ellas (`--shots --fp`).
 3. **Pruebas automáticas**: `& $GODOT --headless --path godot -- --selftest`. Deben dar `[TEST] RESUMEN: 46 bien, 0 fallas`.
 4. **Capturas**: `& $GODOT --path godot --resolution 1280x720 -- --shots --quality=3 "--out=<carpeta>"`. Genera 14 PNG (escenas y primeros planos de los modelos) y por cada una imprime `[SHOT] nombre fps= draw_calls= prims=`.
 5. **Sondas sueltas**: un `.gd` que extienda `SceneTree` corre con `--script <ruta>` (para medir mallas o renderizar un modelo sin tocar el juego).
@@ -43,7 +45,7 @@ Cuidado con `Start-Process` y rutas con espacios: pasar `-ArgumentList` como **u
 ## Arquitectura de `godot/`
 
 - `scripts/autoload/`: `Game` (estado, recursos, hora, `daylight()`, unidades registradas), `Content` (lee `data/content.json`: 34 versículos, 27 eventos, 12 sermones, finales, ladridos, NPCs), `Sfx` (audio procedural).
-- `scripts/world/`: `main.gd` (modos TITLE/INTRO/PLAY/ENDING, flujo, captura y campo), `city_builder.gd` (ciudad procedural con MultiMesh), `city_grid.gd` (A* de 2 m), `daynight.gd`, `camera_rig.gd` (cenital, `OFFSET (0,21,11.5)`), `poi.gd`, `props.gd`.
+- `scripts/world/`: `main.gd` (modos TITLE/INTRO/PLAY/ENDING, flujo, captura y campo), `city_builder.gd` (ciudad procedural con MultiMesh), `city_grid.gd` (A* de 2 m), `daynight.gd`, `camera_rig.gd` (primera persona: ojos a 1,62 m, balanceo, brazos; cenital con `OFFSET (0,21,11.5)` si `Game.first_person` es falso), `poi.gd`, `props.gd`.
 - `scripts/actors/`: `enemy.gd` (base) y `drone`, `dog`, `operario`, `delator`, `sentry`; `player.gd`.
 - `scripts/systems/`: `perception.gd` (conciencia 0→1, cono de visión, línea de vista en capa 1, coberturas, ruido, alertas), `satellite.gd`, `quality.gd` (niveles 0-3), `mk.gd` (atajos de modelado y materiales).
 - `scripts/ui/`: HUD, panel de eventos, pantallas. `scripts/debug/selftest.gd`: las 46 pruebas y las capturas.
