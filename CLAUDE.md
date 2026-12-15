@@ -68,7 +68,8 @@ Bajo 12–58 FPS, Medio 7–21, Alto 4–19, Ultra 2–12. Sin assets reales y c
 
 - Buenos Aires jugable de punta a punta (46 pruebas OK). **No se jugó a mano.**
 - Hecho: PBR real, cielo HDRI, props reales (auto con lona, barriles, gomas, bolsas, megáfonos, cámaras).
-- **Robots (lo próximo)**: bajados a `godot/assets/robots/` el dron **Skydio X2** (2,5 mil triángulos, un OBJ en cm con eje Y arriba) y el perro **Unitree Go2** (~300 mil triángulos, 16 OBJ, una pieza por eslabón, eje Z arriba, jerarquía en `go2.xml`). Probados en una vista previa. Falta:
+- **Perro Sabueso (hecho, dic-2026)**: `dog.gd` arma el Go2 con mallas decimadas a ~19 mil triángulos (`robots/unitree_go2/low/`, generadas con un decimador propio por colapso de aristas; el script no está en el repo), jerarquía de `go2.xml`, trote en diagonal y ojo que cambia de color. Se omite `base_1` (logo). El «GO2» del lomo es un calado del casco que rellena `base_3`: se pinta con el material del casco y un núcleo oscuro detrás para que no se lea; en perfil queda una huella muy tenue. Si faltan las mallas cae al perro de cajas. En las capturas (`--shots`) hay tres tomas del perro (15 a 17).
+- **Robots (el dron sigue pendiente; lo de abajo es el plan original)**: bajados a `godot/assets/robots/` el dron **Skydio X2** (2,5 mil triángulos, un OBJ en cm con eje Y arriba) y el perro **Unitree Go2** (~300 mil triángulos, 16 OBJ, una pieza por eslabón, eje Z arriba, jerarquía en `go2.xml`). Probados en una vista previa. Falta:
   1. **Decimar el Go2 a ~15-20 mil triángulos.** El LOD automático de Godot solo lo baja a la mitad (piso ~107 mil con un perro y un dron).
   2. Integrarlos en `dog.gd` y `drone.gd`. Conversión de ejes MuJoCo→Godot: raíz con `Basis(Vector3(0,0,-1), Vector3(-1,0,0), Vector3(0,1,0))`; pose de pie: muslo 0,9 rad, pantorrilla -1,8 rad sobre el eje Y local, base a ~0,29 m.
   3. La malla del Go2 trae «UniTree» y «GO2» en relieve: decidir si se tapa.

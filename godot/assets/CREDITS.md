@@ -55,3 +55,9 @@ Notas para usarlos:
 - Ejes del Go2: MuJoCo es x adelante, y izquierda, z arriba; Godot es -z adelante, x derecha, y arriba. Un nodo raíz con `Basis(Vector3(0,0,-1), Vector3(-1,0,0), Vector3(0,1,0))` convierte todo el esqueleto sin tocar las mallas. Pose de pie: muslo 0,9 rad y pantorrilla -1,8 rad sobre el eje Y local, con la base a unos 0,29 m del piso.
 - La malla del Go2 trae «UniTree» y «GO2» en relieve. Spot, Unitree y Skydio son marcas de terceros: en el juego se renombran y no se usan para promocionar nada (la BSD lo prohíbe expresamente).
 - **Rendimiento:** el LOD automático de Godot solo baja el perro a la mitad (piso ~107 mil triángulos con un perro y un dron en pantalla). Para usarlos en cantidad hay que decimar el Go2 a unos 15-20 mil triángulos.
+
+### Obra derivada: perro del juego (2026-12-15)
+`robots/unitree_go2/low/` contiene versiones **simplificadas** de las mallas del Go2 (misma licencia BSD-3-Clause,
+con su `LICENSE` en `robots/unitree_go2/`). Se redujo la cantidad de triángulos y se recalcularon las normales; no se
+usa el nombre del fabricante dentro del juego: se omite la pieza del logo y el «GO2» del lomo se rellena con el
+material del casco (en perfil queda una huella muy tenue).

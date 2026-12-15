@@ -481,7 +481,32 @@ func _closeups() -> void:
 		cam.make_current()
 		await _wait(0.6)
 		await _shot(entry[1])
+	await _dog_closeups(cam)
 	cam.queue_free()
+
+
+## El perro: de pie y a medio trote, de costado y de tres cuartos.
+func _dog_closeups(cam: Camera3D) -> void:
+	var dogs := _units_of("dog")
+	if dogs.is_empty():
+		return
+	var d: Dog = dogs[0]
+	d.patrol = PackedVector3Array()
+	d.set_physics_process(false)
+	d.global_position = Vector3(0, 0, 8)
+	var views := [
+		["15_perro_costado", 0.0, Vector3(3.4, 0.8, 0.0)],
+		["16_perro_trote", 0.8, Vector3(2.6, 0.7, 2.0)],
+		["17_perro_frente", 0.0, Vector3(0.0, 0.9, 3.0)],
+	]
+	for v in views:
+		d.force_amp = v[1]
+		cam.global_position = d.global_position + (v[2] as Vector3)
+		cam.look_at(d.global_position + Vector3(0, 0.45, 0), Vector3.UP)
+		cam.make_current()
+		await _wait(0.5)
+		await _shot(v[0])
+	d.force_amp = -1.0
 
 
 func _find_model(n: Node, model: String) -> Node3D:
