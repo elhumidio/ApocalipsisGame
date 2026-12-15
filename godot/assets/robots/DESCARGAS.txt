@@ -1,0 +1,3 @@
+Repositorio: https://github.com/google-deepmind/mujoco_menagerie  commit c78175e250ba36b0c131b8886bdce64eb77bb22a
+skydio_x2: 6 archivos, 0.82 MB, hash git ok
+unitree_go2: 20 archivos, 27.11 MB, hash git ok

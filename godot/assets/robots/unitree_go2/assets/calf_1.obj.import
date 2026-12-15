@@ -1,0 +1,25 @@
+[remap]
+
+importer="wavefront_obj"
+importer_version=1
+type="Mesh"
+uid="uid://dfnkshxmysgvm"
+path="res://.godot/imported/calf_1.obj-873b061844a9e017c4164ebb79ce689d.mesh"
+
+[deps]
+
+files=["res://.godot/imported/calf_1.obj-873b061844a9e017c4164ebb79ce689d.mesh"]
+
+source_file="res://assets/robots/unitree_go2/assets/calf_1.obj"
+dest_files=["res://.godot/imported/calf_1.obj-873b061844a9e017c4164ebb79ce689d.mesh", "res://.godot/imported/calf_1.obj-873b061844a9e017c4164ebb79ce689d.mesh"]
+
+[params]
+
+generate_tangents=true
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

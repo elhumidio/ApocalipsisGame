@@ -1,0 +1,494 @@
+class_name SelfTest
+extends Node
+## Pruebas automáticas y capturas. Se activa solo con argumentos de usuario:
+##   godot --headless --path godot -- --selftest        (comprobaciones, sin ventana)
+##   godot --path godot -- --shots --out=C:/carpeta     (capturas de pantalla)
+## Un «piloto automático» contesta los paneles de eventos para recorrer la interfaz real.
+
+const EN_PATRULLA := 0
+const EN_INVESTIGA := 1
+const EN_PERSIGUE := 2
+const MODO_JUEGO := 2
+const MODO_FINAL := 3
+
+var main: Node3D
+var shots := false
+var out_dir := "user://shots"
+
+var _auto := false
+var _prefer := ""
+var _ok := 0
+var _fail := 0
+var _drive := 0.0
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out_dir = a.substr(6)
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	if shots:
+		_run_shots()
+	else:
+		Engine.time_scale = 3.0
+		_run_tests()
+
+
+func _check(label: String, cond: bool, detail: String = "") -> void:
+	if cond:
+		_ok += 1
+		print("[TEST] OK     ", label)
+	else:
+		_fail += 1
+		print("[TEST] FALLA  ", label, "  —  ", detail)
+
+
+func _wait(sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+
+
+func _wait_until(cond: Callable, timeout: float) -> bool:
+	var t := 0.0
+	while t < timeout:
+		if cond.call():
+			return true
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	return cond.call()
+
+
+func _poi(where: String) -> Poi:
+	for p in main.builder.pois:
+		if p.where == where:
+			return p
+	return null
+
+
+func _units_of(kind: String) -> Array:
+	var out: Array = []
+	for u in Game.units:
+		if u is Enemy and u.kind == kind:
+			out.append(u)
+	return out
+
+
+# ───────────────────────── piloto automático de paneles ─────────────────────────
+
+func _process(delta: float) -> void:
+	if not _auto or main.panel == null or not main.panel.visible:
+		return
+	_drive -= delta
+	if _drive > 0.0:
+		return
+	_drive = 0.12
+	var p: EventPanel = main.panel
+	match p._phase:
+		1, 3:
+			if p._tween != null:
+				p._tween.kill()
+			p._body.visible_ratio = 1.0
+			p._on_typed()
+		2:
+			var idx := _pick(p)
+			if idx >= 0:
+				p._buttons[idx].pressed.emit()
+		4:
+			p._next.pressed.emit()
+
+
+func _pick(p: EventPanel) -> int:
+	var enabled: Array = []
+	for i in p._buttons.size():
+		if not p._buttons[i].disabled:
+			enabled.append(i)
+	if enabled.is_empty():
+		return -1
+	if _prefer != "":
+		for i in enabled:
+			if p._event_choices[i].has(_prefer):
+				return i
+	for i in enabled:
+		if p._event_choices[i].has("leave"):
+			return i
+	for i in enabled:
+		var c: Dictionary = p._event_choices[i]
+		if not c.has("end") and not bool(c.get("yield", false)):
+			return i
+	return enabled[0]
+
+
+func _run_poi(poi: Poi, done: Array) -> void:
+	await main._on_poi(poi)
+	done[0] = true
+
+
+func _use_poi(where: String, timeout: float = 40.0) -> bool:
+	var poi := _poi(where)
+	if poi == null:
+		_check("existe el lugar «%s»" % where, false)
+		return false
+	_auto = true
+	var done := [false]
+	_run_poi(poi, done)
+	var ok := await _wait_until(func() -> bool: return done[0], timeout)
+	_auto = false
+	return ok
+
+
+# ───────────────────────── pruebas ─────────────────────────
+
+func _run_tests() -> void:
+	await get_tree().process_frame
+	var errs := Content.validate()
+	_check("contenido válido (%d eventos)" % Content.list("events").size(), errs.is_empty(), "; ".join(errs))
+	main.begin_play()
+	await _wait(0.5)
+	var player: Player = main.player
+	_check("jugador y ciudad creados", Game.player != null and main.builder.buildings.size() > 60, "edificios=%d" % main.builder.buildings.size())
+	_check("hay máquinas y centinelas", Game.units.size() >= 20, str(Game.units.size()))
+
+	var farm := _poi("farmacia")
+	var path := Game.grid.find_path(main.builder.spawn_player, farm.global_position)
+	_check("A*: ruta del sótano a la farmacia", path.size() > 3, "puntos=%d" % path.size())
+	var bridge := Game.grid.find_path(main.builder.spawn_player, Vector3(20, 0, -60))
+	_check("A*: ruta del sótano al puente", bridge.size() > 5, "puntos=%d" % bridge.size())
+
+	Game.capturing = true         # que las pruebas de percepción no disparen capturas
+	await _test_detection(player)
+	await _test_cover(player)
+	await _test_line_of_sight(player)
+	await _test_satellite(player)
+	Game.capturing = false
+	await _test_places(player)
+	await _test_hide(player)
+	await _test_camp(player)
+	await _test_endings()
+	await _test_time_and_end(player)
+	print("[TEST] RESUMEN: %d bien, %d fallas" % [_ok, _fail])
+	get_tree().quit(0 if _fail == 0 else 1)
+
+
+func _test_detection(player: Player) -> void:
+	var drones := _units_of("drone")
+	_check("hay drones", drones.size() == 3, str(drones.size()))
+	var drone: Drone = drones[0]
+	var street := Vector3(0, 0, 16)
+	drone.patrol = PackedVector3Array()
+	drone.global_position = street
+	player.global_position = street + Vector3(2, 0, 0)
+	_check("la calle está a cielo abierto", not Game.is_covered(player.global_position))
+	Game.heat = 0.0
+	await _wait(1.8)
+	_check("el dron te detecta a cielo abierto", drone.state == EN_PERSIGUE, "estado=%d conciencia=%.2f" % [drone.state, drone.awareness])
+	_check("la alarma sube la peligrosidad", Game.heat > 0.0, "heat=%.1f" % Game.heat)
+	var reacting := 0
+	for u in Game.units:
+		if u is Enemy and u != drone and (u.state == EN_INVESTIGA or u.state == EN_PERSIGUE):
+			reacting += 1
+	_check("otras máquinas acuden al aviso", reacting >= 1, str(reacting))
+
+
+func _test_cover(player: Player) -> void:
+	var drone: Drone = _units_of("drone")[1]
+	var rect: Rect2 = Game.cover_rects[0]
+	var c := rect.get_center()
+	_check("hay zonas de cobertura", Game.cover_rects.size() > 3, str(Game.cover_rects.size()))
+	drone.patrol = PackedVector3Array()
+	drone.global_position = Vector3(c.x, 0, c.y)
+	player.global_position = Vector3(c.x, 0, c.y)
+	drone.awareness = 0.0
+	drone.state = EN_PATRULLA
+	await _wait(1.2)
+	_check("bajo techo el dron no te ve", not drone.sees_player and drone.awareness < 0.3, "ve=%s aw=%.2f" % [drone.sees_player, drone.awareness])
+
+
+func _test_line_of_sight(player: Player) -> void:
+	main._reset_machines()
+	var dog: Dog = _units_of("dog")[0]
+	dog.patrol = PackedVector3Array()
+	var house := Rect2()
+	for b in main.builder.buildings:
+		if b.size.x <= 5.4 and b.size.x >= 3.0:
+			house = b
+			break
+	var cy := house.get_center().y
+	dog.global_position = Vector3(house.end.x + 1.2, 0, cy)
+	dog.heading = -PI / 2.0
+	player.global_position = Vector3(house.position.x - 1.2, 0, cy)
+	dog.awareness = 0.0
+	dog.state = EN_PATRULLA
+	await _wait(0.5)
+	_check("una casa entre ambos tapa la línea de visión", not dog.sees_player)
+	# Sin casa de por medio, en la calle, sí.
+	dog.global_position = Vector3(10, 0, 16)
+	dog.heading = -PI / 2.0
+	player.global_position = Vector3(5, 0, 16)
+	await _wait(0.5)
+	var eye := dog.global_position + Vector3(0, dog.eye_height, 0)
+	var tp := player.global_position + Vector3(0, 1.0, 0)
+	_check("en la calle el sabueso te ve", dog.sees_player,
+		"rng=%.1f cono=%s libre=%s hidden=%s ui=%s run=%s h=%.2f" % [dog.eff_range(),
+		Perception.in_cone(eye, dog.forward(), tp, dog.fov_deg, dog.eff_range()),
+		Perception.line_clear(eye, tp, dog.get_world_3d()), Game.player_hidden, Game.ui_open, Game.running, dog.heading])
+	player.crouched = true
+	Game.player_stance = Perception.Stance.CROUCH
+	_check("la tasa de exposición agachado < de pie",
+		Perception.exposure_rate(5.0, 9.0, Perception.Stance.CROUCH, 0.0) < Perception.exposure_rate(5.0, 9.0, Perception.Stance.STAND, 0.0))
+	player.crouched = false
+
+
+func _test_satellite(player: Player) -> void:
+	var sat: Satellite = main.satellite
+	sat.timer = 0.01
+	await _wait(0.3)
+	_check("el satélite avisa antes de barrer", sat.phase == Satellite.Phase.WARN, "fase=%d" % sat.phase)
+	sat.timer = 0.01
+	await _wait(0.3)
+	_check("el barrido empieza", sat.phase == Satellite.Phase.SWEEP, "fase=%d" % sat.phase)
+	var px := 0.0
+	player.global_position = Vector3(px, 0, 16)
+	var k := (px / (Satellite.SPAN * sat.dir) + 1.0) * 0.5
+	sat.timer = Satellite.SWEEP_TIME * (1.0 - k) + 0.25
+	Game.heat = 0.0
+	Game.player_stance = Perception.Stance.STAND
+	await _wait(1.2)
+	_check("la franja te registra a cielo abierto", Game.heat >= 8.0, "heat=%.1f exp=%.2f" % [Game.heat, sat.exposure])
+	sat.timer = 0.01
+	await _wait(0.4)
+	_check("el barrido termina y se reprograma", sat.phase == Satellite.Phase.IDLE)
+
+
+func _test_places(player: Player) -> void:
+	Game.heat = 0.0
+	main._reset_machines()
+	for where in ["farmacia", "comedor", "capilla", "quiosco", "trueque", "puente"]:
+		var ok := await _use_poi(where)
+		_check("el lugar «%s» abre y cierra su evento" % where, ok and not Game.ui_open and main.mode == MODO_JUEGO)
+	# Saqueo
+	var scav := _poi("scav")
+	var scrap0 := Game.get_res("scrap")
+	await _use_poi("scav")
+	_check("saquear deshabilita el cajón y no deja la interfaz abierta", not scav.enabled and not Game.ui_open)
+	# Base: entregar medicinas y dormir
+	Game.res["meds"] = 3.0
+	_prefer = "deliver"
+	await _use_poi("base")
+	_prefer = ""
+	_check("entregar medicinas a Lucía", Game.meds_delivered == 3 and Game.get_res("meds") == 0.0, "entregadas=%d" % Game.meds_delivered)
+	var day0 := Game.day
+	Game.hour = 22.0
+	_prefer = "rest"
+	await _use_poi("base")
+	_prefer = ""
+	_check("dormir salta hasta el amanecer", Game.day == day0 + 1 and Game.hour >= 5.9 and Game.hour < 7.0, "día=%d hora=%.1f" % [Game.day, Game.hour])
+	# Cruzar el puente con Lucía curada termina en la fuga
+	_prefer = "end"
+	var done := [false]
+	_run_poi(_poi("puente"), done)
+	_auto = true
+	await _wait_until(func() -> bool: return main.mode == MODO_FINAL, 20.0)
+	_auto = false
+	_prefer = ""
+	_check("cruzar el puente con Lucía a salvo da el final «fuga»", main.mode == MODO_FINAL)
+	main.mode = MODO_JUEGO
+	Game.running = true
+	main.screens.clear()
+	await _wait(0.3)
+
+
+func _test_hide(player: Player) -> void:
+	Game.capturing = true
+	for u in Game.units:
+		if u is Enemy:
+			u.sees_player = false
+	var poi := _poi("hide")
+	player.global_position = poi.global_position
+	main._toggle_hide(poi)
+	_check("esconderse en un contenedor", player.hidden)
+	main._toggle_hide(poi)
+	_check("salir del contenedor", not player.hidden)
+	Game.capturing = false
+
+
+func _camp_probe() -> void:
+	Game.capture("Prueba")
+
+
+func _test_camp(player: Player) -> void:
+	Game.heat = 0.0
+	Game.res["faith"] = 60.0
+	_auto = true
+	_prefer = ""
+	var caps := Game.captures
+	_camp_probe()
+	var ok := await _wait_until(func() -> bool: return not Game.capturing and Game.captures > caps, 60.0)
+	_auto = false
+	_check("captura → Campo de Armonía → regreso al sótano", ok and main.mode == MODO_JUEGO and not Game.ui_open, "mode=%d capturing=%s" % [main.mode, Game.capturing])
+	_check("tras el Campo volvés al sótano", player.global_position.distance_to(main.builder.spawn_player) < 3.0)
+
+
+func _test_endings() -> void:
+	for id in ["perdicion", "testimonio", "muerte", "tarde", "fuga"]:
+		var box := [""]
+		_end_probe(id, box)
+		await _wait(0.9)
+		var b := _find_button(main.screens)
+		_check("pantalla de final «%s»" % id, b != null and Content.ending(id).get("body", "") != "")
+		if b != null:
+			b.pressed.emit()
+		await _wait_until(func() -> bool: return box[0] != "", 3.0)
+		_check("el final «%s» devuelve una elección" % id, box[0] == "retry", str(box[0]))
+
+
+func _end_probe(id: String, box: Array) -> void:
+	box[0] = await main.screens.ending(id)
+
+
+func _find_button(n: Node) -> Button:
+	if n is Button:
+		return n
+	for c in n.get_children():
+		var r := _find_button(c)
+		if r != null:
+			return r
+	return null
+
+
+func _test_time_and_end(player: Player) -> void:
+	main.mode = MODO_JUEGO
+	Game.running = true
+	Game.capturing = false
+	main.screens.clear()
+	Game.res["food"] = 0.0
+	Game.res["health"] = 90.0
+	Game.advance_hours(2.0)
+	_check("sin comida baja la salud", Game.get_res("health") < 90.0, "salud=%.1f" % Game.get_res("health"))
+	# Testimonio: fe alta + peligrosidad alta → el sistema mata en lugar de quebrar.
+	Game.res["food"] = 60.0
+	Game.res["health"] = 100.0
+	Game.res["faith"] = 100.0
+	Game.heat = 100.0
+	Game.capture("Prueba")
+	await _wait_until(func() -> bool: return main.mode == MODO_FINAL, 6.0)
+	_check("fe y peligrosidad altas → final «testimonio»", main.mode == MODO_FINAL)
+	# Llegar tarde: día límite sin medicinas.
+	main.mode = MODO_JUEGO
+	Game.running = true
+	Game.capturing = false
+	Game.meds_delivered = 0
+	Game.day = Game.DEADLINE_DAY
+	Game.hour = 23.0
+	Game.advance_hours(2.0)
+	await _wait_until(func() -> bool: return main.mode == MODO_FINAL, 6.0)
+	_check("pasado el día límite sin medicinas → final «tarde»", main.mode == MODO_FINAL)
+
+
+# ───────────────────────── capturas de pantalla ─────────────────────────
+
+func _shot(file_name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(out_dir.path_join(file_name + ".png"))
+	print("[SHOT] ", file_name, "  fps=", Engine.get_frames_per_second(), "  draw_calls=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), "  prims=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+
+
+func _teleport(pos: Vector3) -> void:
+	main.player.global_position = pos
+	main.cam_rig.global_position = pos
+
+
+func _run_shots() -> void:
+	await get_tree().process_frame
+	main.screens.title()
+	await _wait(1.6)
+	await _shot("01_titulo")
+	main.screens.clear()
+	main.begin_play()
+	Game.capturing = false
+	await _wait(1.2)
+	await _shot("02_sotano_dia")
+	_teleport(Vector3(0, 0, 8))
+	Game.hour = 12.0
+	await _wait(1.0)
+	await _shot("03_plaza_dia")
+	_teleport(Vector3(40, 0, 8))
+	Game.hour = 22.0
+	await _wait(1.2)
+	await _shot("04_quiosco_noche")
+	_teleport(Vector3(20, 0, -52))
+	await _wait(1.0)
+	await _shot("05_puente_noche")
+	var drone: Drone = _units_of("drone")[0]
+	drone.patrol = PackedVector3Array()
+	drone.global_position = Vector3(20, 0, -44)
+	_teleport(Vector3(21, 0, -44))
+	main.player.crouched = false
+	Game.capturing = true
+	await _wait(0.7)
+	await _shot("06_detectado")
+	Game.capturing = false
+	for u in Game.units:
+		if is_instance_valid(u):
+			u.awareness = 0.0
+			if u is Enemy:
+				u.state = EN_PATRULLA
+	main.satellite.timer = 0.01
+	await _wait(0.2)
+	main.satellite.timer = 0.01
+	await _wait(1.0)
+	_teleport(Vector3(-40, 0, 44))
+	main.satellite.timer = 6.0
+	await _wait(1.0)
+	await _shot("07_barrido_satelite")
+	Game.hour = 14.0
+	_teleport(Vector3(0, 0, 38))
+	var ev := Content.pick_event("farmacia")
+	if ev.is_empty():
+		ev = main._fallback_event("farmacia")
+	main.panel.ask(ev, "Farmacia", Color(0.3, 1.0, 0.55))
+	await _wait(2.2)
+	await _shot("08_evento")
+	main.panel.visible = false
+	await _closeups()
+	print("[SHOT] listo")
+	get_tree().quit(0)
+
+
+## Primeros planos de los modelos 3D reales (auto, barriles, gomas, bolsas, cámara), con una cámara aparte,
+## para revisar de cerca escala, orientación y materiales.
+func _closeups() -> void:
+	Game.hour = 12.0
+	_teleport(Vector3(0, 0, 8))
+	var plan := [
+		["covered_car", "09_auto", Vector3(4.5, 2.6, 6.0)],
+		["Barrel_01", "10_barriles", Vector3(1.6, 1.2, 2.2)],
+		["old_tyre", "11_gomas", Vector3(1.2, 1.0, 1.6)],
+		["trashbag", "12_bolsas", Vector3(1.8, 1.4, 2.4)],
+		["security_camera_02", "13_camara", Vector3(1.0, 0.5, 1.6)],
+		["Megaphone_01", "14_altavoz", Vector3(1.6, 0.8, 2.4)],
+	]
+	var cam := Camera3D.new()
+	cam.fov = 50.0
+	main.add_child(cam)
+	for entry in plan:
+		var node := _find_model(main, entry[0])
+		if node == null:
+			print("[SHOT] sin instancia de ", entry[0])
+			continue
+		var c := node.global_position + Vector3(0, 0.4, 0)
+		cam.global_position = c + (entry[2] as Vector3)
+		cam.look_at(c, Vector3.UP)
+		cam.make_current()
+		await _wait(0.6)
+		await _shot(entry[1])
+	cam.queue_free()
+
+
+func _find_model(n: Node, model: String) -> Node3D:
+	if n is Node3D and n.scene_file_path.ends_with("/%s.gltf" % model):
+		return n
+	for c in n.get_children():
+		var r := _find_model(c, model)
+		if r != null:
+			return r
+	return null

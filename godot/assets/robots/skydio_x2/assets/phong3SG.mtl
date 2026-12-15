@@ -1,0 +1,5 @@
+# Stub generado: Menagerie no incluye el .mtl original.
+newmtl phong3SG
+Kd 0.8 0.8 0.8
+Ns 50
+map_Kd X2_lowpoly_texture_SpinningProps_1024.png
