@@ -70,7 +70,7 @@ func _process_first_person(delta: float) -> void:
 	var sway := sin(target.bob_phase) * amp * 0.5
 	var want_roll := -sway * 0.35
 	_roll = lerpf(_roll, want_roll, clampf(10.0 * delta, 0.0, 1.0))
-	cam.position = Vector3(sway, target.eye_height() + bob, 0.0)
+	cam.position = Vector3(sway, target.eye_height() + bob - target.land_dip, 0.0)
 	cam.basis = Basis.from_euler(Vector3(target.look_pitch, target.look_yaw, _roll))
 	var want_fov := FOV_FP + (6.0 if Game.player_stance == Perception.Stance.RUN else 0.0)
 	if fov_zoom > 0.0:

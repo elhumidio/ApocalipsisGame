@@ -162,6 +162,7 @@ func _run_tests() -> void:
 	await _test_places(player)
 	await _test_hide(player)
 	await _test_voices_and_people()
+	await _test_mobility(player)
 	await _test_camp(player)
 	await _test_endings()
 	await _test_time_and_end(player)
@@ -353,6 +354,69 @@ func _test_voices_and_people() -> void:
 	Voice.stop()
 	person.talk_key = ""
 	Voice.enabled = was
+
+
+## Movilidad: salto, trepar un cajón, deslizarse y achicar la cápsula agachado.
+func _test_mobility(player: Player) -> void:
+	Game.capturing = false
+	for u in Game.units:
+		u.process_mode = Node.PROCESS_MODE_DISABLED      # que nadie lo atrape mientras se prueba el movimiento
+	player.set_hidden(false)
+	player.look_yaw = PI                              # mira hacia +Z
+	player.crouched = false
+	player.stamina = 100.0
+	player.exhausted = false
+	_teleport(Vector3(0, 0, 8))
+	await _wait(0.4)
+	var y0 := player.global_position.y
+	player.request_jump()
+	var apex := 0.0
+	for i in 40:
+		await get_tree().physics_frame
+		apex = maxf(apex, player.global_position.y - y0)
+	await _wait(0.6)
+	_check("salto: sube y vuelve al piso", apex > 0.5 and apex < 1.1 and absf(player.global_position.y - y0) < 0.05, "altura máxima %.2f" % apex)
+	# trepar: algún cajón de los patios
+	var climbed := false
+	var tries := 0
+	for poi in main.builder.pois:
+		if poi.where != "scav" or tries >= 8:
+			continue
+		tries += 1
+		var box: Vector3 = poi.position - Vector3(0, 0, 1.0)  # el cajón está 1 m detrás de su punto
+		player.global_position = box + Vector3(0, 0.05, -1.05)
+		player.velocity = Vector3.ZERO
+		await _wait(0.3)
+		player.autopilot = Vector3(0, 0, 1)
+		player.request_jump()
+		for i in 90:
+			await get_tree().physics_frame
+			if player.global_position.y > 0.6 and player._mantle_t <= 0.0:
+				break
+		player.autopilot = Vector3.ZERO
+		await _wait(0.2)
+		if player.global_position.y > 0.6 and Vector2(player.global_position.x - box.x, player.global_position.z - box.z).length() < 0.8:
+			climbed = true
+			break
+	_check("trepar: sube a un cajón bajo", climbed, "intentos=%d" % tries)
+	# deslizarse y achicar la cápsula
+	_teleport(Vector3(0, 0, 8))
+	await _wait(0.5)
+	player.velocity = Vector3(player.RUN, 0, 0)
+	player._start_slide()
+	_check("deslizarse: se activa con aire de carrera", player.sliding)
+	await _wait(0.4)
+	var h_mid := player._shape.height
+	await _wait(0.7)
+	_check("deslizarse: termina agachado y con la cápsula chica", not player.sliding and player.crouched and h_mid < 1.6, "h=%.2f" % h_mid)
+	await _wait(0.6)
+	_check("agachado: la cápsula mide ~1,1 m", absf(player._shape.height - 1.1) < 0.05, "%.2f" % player._shape.height)
+	player.crouched = false
+	await _wait(0.8)
+	_check("de pie: la cápsula vuelve a 1,7 m", absf(player._shape.height - 1.7) < 0.05, "%.2f" % player._shape.height)
+	player.look_yaw = 0.0
+	for u in Game.units:
+		u.process_mode = Node.PROCESS_MODE_INHERIT
 
 
 func _test_endings() -> void:

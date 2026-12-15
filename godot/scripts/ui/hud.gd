@@ -290,7 +290,7 @@ func _build_bottom(root: Control) -> void:
 	_prompt_panel.visible = false
 	bottom.add_child(_prompt_panel)
 
-	_hint = Ui.label("WASD mover · RATÓN mirar · SHIFT correr · C agacharse · E interactuar · Q orar · G tirar chatarra · F linterna · V voces", 13, Color(0.75, 0.78, 0.85, 0.9), true)
+	_hint = Ui.label("WASD mover · RATÓN mirar · SHIFT correr · ESPACIO saltar · C agacharse · E interactuar · Q orar · G tirar chatarra · F linterna · V voces", 13, Color(0.75, 0.78, 0.85, 0.9), true)
 	_hint.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_hint.position = Vector2(16, -30)
 	root.add_child(_hint)

@@ -11,6 +11,14 @@ const EYE_STAND := 1.62          # altura de los ojos de pie (primera persona)
 const EYE_CROUCH_DROP := 0.55
 const MOUSE_SENS := 0.0022
 const PITCH_MAX := 1.45
+const JUMP_V := 6.2              # impulso del salto: ~0,77 m de altura con la gravedad de abajo
+const GRAVITY := 25.0
+const COYOTE := 0.12             # se puede saltar un instante después de dejar el borde
+const BUFFER := 0.12             # y apretar el salto un instante antes de tocar el piso
+const MANTLE_MIN := 0.4          # altura mínima y máxima de lo que se puede trepar
+const MANTLE_MAX := 1.35
+const SLIDE_TIME := 0.75
+const SLIDE_SPEED := 7.0
 
 var stamina := 100.0
 var exhausted := false
@@ -19,6 +27,8 @@ var hidden := false
 var praying := false
 var autopilot := Vector3.ZERO        # solo para pruebas automáticas
 var near: Node = null
+var sliding := false
+var land_dip := 0.0              # la cámara baja un poco al caer de alto
 var look_yaw := 0.0              # hacia dónde mira (primera persona); 0 mira hacia -Z
 var look_pitch := 0.0
 var fp_moving := false
@@ -37,19 +47,31 @@ var _face := 0.0
 var _crouch_k := 0.0
 var _verse_t := 0.0
 var _bell_t := 0.0
+var _shape: CapsuleShape3D
+var _shape_node: CollisionShape3D
+var _coyote := 0.0
+var _buffer := 0.0
+var _air_time := 0.0
+var _prev_vy := 0.0
+var _slide_t := 0.0
+var _slide_dir := Vector3.ZERO
+var _mantle_t := 0.0
+var _mantle_from := Vector3.ZERO
+var _mantle_to := Vector3.ZERO
+var _since_active := 0.0         # para no saltar con la tecla que acaba de cerrar la intro
 
 
 func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
 	add_to_group("player")
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.38
-	cap.height = 1.7
-	cs.shape = cap
-	cs.position.y = 0.85
-	add_child(cs)
+	_shape_node = CollisionShape3D.new()
+	_shape = CapsuleShape3D.new()
+	_shape.radius = 0.38
+	_shape.height = 1.7
+	_shape_node.shape = _shape
+	_shape_node.position.y = 0.85
+	add_child(_shape_node)
 	_build_model()
 	Game.player = self
 
@@ -136,8 +158,14 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		Game.player_noise = 0.0
+		_since_active = 0.0
 		_gravity(delta)
 		move_and_slide()
+		return
+	_since_active += delta
+	land_dip = maxf(0.0, land_dip - delta * 1.4)
+	if _mantle_t > 0.0:
+		_mantling(delta)
 		return
 
 	var dir := Vector3(Input.get_axis("move_left", "move_right"), 0.0, Input.get_axis("move_up", "move_down"))
@@ -156,7 +184,13 @@ func _physics_process(delta: float) -> void:
 	var moving := dir.length() > 0.1
 
 	if Input.is_action_just_pressed("crouch") and not hidden:
-		crouched = not crouched
+		if not crouched and not sliding and is_on_floor() and Vector2(velocity.x, velocity.z).length() > RUN * 0.8 and stamina >= 10.0:
+			_start_slide()
+		elif crouched:
+			if not _ceiling_close():
+				crouched = false
+		else:
+			crouched = true
 	if Input.is_action_just_pressed("flash"):
 		Game.flashlight = not Game.flashlight
 		_flash.visible = Game.flashlight
@@ -184,10 +218,35 @@ func _physics_process(delta: float) -> void:
 	Game.player_hidden = hidden
 	Game.player_noise = [6.0, 2.0, 14.0][stance] if moving else 0.0
 
-	velocity.x = lerpf(velocity.x, dir.x * speed, clampf(14.0 * delta, 0.0, 1.0))
-	velocity.z = lerpf(velocity.z, dir.z * speed, clampf(14.0 * delta, 0.0, 1.0))
+	if sliding:
+		_slide_t -= delta
+		var k := clampf(_slide_t / SLIDE_TIME, 0.0, 1.0)
+		var v := _slide_dir * lerpf(2.2, SLIDE_SPEED, k * k)
+		velocity.x = v.x
+		velocity.z = v.z
+		Game.player_stance = Perception.Stance.CROUCH
+		Game.player_noise = 8.0
+		speed = CROUCH
+		if _slide_t <= 0.0:
+			sliding = false
+			crouched = true
+	else:
+		# aceleración con peso: arranca rápido pero no instantáneo; frena más rápido de lo que acelera; en el aire casi no se dirige
+		var floor_now := is_on_floor()
+		var want := Vector2(dir.x * speed, dir.z * speed)
+		var cur := Vector2(velocity.x, velocity.z)
+		var rate := (30.0 if want.length() >= cur.length() - 0.05 else 42.0) if floor_now else 5.0
+		cur = cur.move_toward(want, rate * delta)
+		velocity.x = cur.x
+		velocity.z = cur.y
+	_jump_logic(delta, dir)
+	if _mantle_t > 0.0:
+		return
+	_prev_vy = velocity.y
 	_gravity(delta)
 	move_and_slide()
+	_landing()
+	_update_shape(delta)
 
 	if Game.first_person:
 		_face = look_yaw + PI
@@ -206,10 +265,125 @@ func _physics_process(delta: float) -> void:
 
 
 func _gravity(delta: float) -> void:
-	if is_on_floor():
+	if is_on_floor() and velocity.y <= 0.0:
 		velocity.y = 0.0
 	else:
-		velocity.y -= 25.0 * delta
+		velocity.y -= GRAVITY * delta
+
+
+## Pedido de salto desde fuera del teclado (las pruebas automáticas lo usan).
+func request_jump() -> void:
+	_buffer = BUFFER
+
+
+func _jump_logic(delta: float, dir: Vector3) -> void:
+	if is_on_floor():
+		_coyote = COYOTE
+		_air_time = 0.0
+	else:
+		_coyote -= delta
+		_air_time += delta
+	if Input.is_action_just_pressed("jump") and _since_active > 0.5:
+		_buffer = BUFFER
+	_buffer -= delta
+	if _buffer <= 0.0 or hidden or praying:
+		return
+	var fwd := Vector3(-sin(look_yaw), 0.0, -cos(look_yaw)) if Game.first_person else dir
+	if fwd.length() > 0.1 and _try_mantle(fwd.normalized()):
+		_buffer = 0.0
+		return
+	if _coyote > 0.0 and stamina >= 8.0 and not sliding:
+		if crouched:
+			if _ceiling_close():
+				return
+			crouched = false
+		velocity.y = JUMP_V
+		_coyote = 0.0
+		_buffer = 0.0
+		stamina -= 8.0
+		Game.make_noise(global_position, 4.0, "salto")
+		Sfx.play("step", -8.0, 1.2)
+
+
+func _landing() -> void:
+	if is_on_floor() and _prev_vy < -3.0:
+		var fall := -_prev_vy
+		land_dip = clampf(fall / 18.0, 0.04, 0.35)
+		Game.make_noise(global_position, 4.0 + fall * 0.9, "caída")
+		Sfx.play("step", clampf(-8.0 + fall, -8.0, 2.0), 0.7)
+		_prev_vy = 0.0
+
+
+func _start_slide() -> void:
+	var h := Vector3(velocity.x, 0.0, velocity.z)
+	if h.length() < 0.1:
+		return
+	sliding = true
+	_slide_t = SLIDE_TIME
+	_slide_dir = h.normalized()
+	stamina = maxf(0.0, stamina - 12.0)
+	Sfx.play("step", -5.0, 0.6)
+
+
+## ¿Hay techo a menos de lo que hace falta para pararse? (Agachado la cápsula mide 1,1 m; de pie, 1,7 m.)
+func _ceiling_close() -> bool:
+	return test_move(global_transform, Vector3(0, 0.62, 0))
+
+
+## La cápsula se achica agachado, en el deslizamiento y escondido: se pasa por huecos bajos y no queda la cabeza trabada.
+func _update_shape(delta: float) -> void:
+	var want := 1.1 if (crouched or sliding or hidden) else 1.7
+	_shape.height = move_toward(_shape.height, want, 5.0 * delta)
+	_shape_node.position.y = _shape.height * 0.5
+
+
+## Trepar: si hay un obstáculo bajo adelante (entre 0,4 y 1,35 m) con la parte de arriba libre, sube a él.
+func _try_mantle(fwd: Vector3) -> bool:
+	if hidden or sliding:
+		return false
+	var space := get_world_3d().direct_space_state
+	var base := global_position
+	var low := PhysicsRayQueryParameters3D.create(base + Vector3(0, 0.35, 0), base + Vector3(0, 0.35, 0) + fwd * 0.9, 1)
+	var hit_low := space.intersect_ray(low)
+	if hit_low.is_empty():
+		return false
+	var high := PhysicsRayQueryParameters3D.create(base + Vector3(0, 1.55, 0), base + Vector3(0, 1.55, 0) + fwd * 0.9, 1)
+	if not space.intersect_ray(high).is_empty():
+		return false                                 # es una pared alta: no se trepa
+	var over: Vector3 = (hit_low["position"] as Vector3) + fwd * 0.5
+	var down := PhysicsRayQueryParameters3D.create(over + Vector3(0, 1.8, 0), over - Vector3(0, 0.2, 0), 1)
+	var top := space.intersect_ray(down)
+	if top.is_empty():
+		return false
+	var h: float = (top["position"] as Vector3).y - base.y
+	if h < MANTLE_MIN or h > MANTLE_MAX:
+		return false
+	var dest: Vector3 = Vector3(over.x, (top["position"] as Vector3).y + 0.04, over.z)
+	var at := Transform3D(global_transform.basis, dest)
+	if test_move(at, Vector3(0, 0.1, 0)):
+		return false                                 # no entra de pie arriba
+	_mantle_from = base
+	_mantle_to = dest
+	_mantle_t = 0.5
+	velocity = Vector3.ZERO
+	crouched = false
+	Game.make_noise(base, 5.0, "trepar")
+	Sfx.play("step", -6.0, 0.8)
+	return true
+
+
+func _mantling(delta: float) -> void:
+	_mantle_t = maxf(0.0, _mantle_t - delta)
+	var k := 1.0 - _mantle_t / 0.5
+	var up := Vector3(_mantle_from.x, _mantle_to.y, _mantle_from.z)
+	if k < 0.55:
+		global_position = _mantle_from.lerp(up, ease(k / 0.55, 0.6))
+	else:
+		global_position = up.lerp(_mantle_to, ease((k - 0.55) / 0.45, 0.8))
+	if _mantle_t <= 0.0:
+		global_position = _mantle_to
+		Sfx.play("step", -8.0)
+	_animate(delta, true, CROUCH)
 
 
 func _pray(delta: float) -> void:
@@ -286,7 +460,7 @@ func _animate(delta: float, moving: bool, speed: float) -> void:
 	_legs[1].rotation.x = -sin(_bob) * amp
 	_arms[0].rotation.x = -sin(_bob) * amp * 0.9
 	_arms[1].rotation.x = sin(_bob) * amp * 0.9
-	var k := 1.0 if (crouched or praying) else 0.0
+	var k := 1.3 if sliding else (1.0 if (crouched or praying) else 0.0)
 	_crouch_k = lerpf(_crouch_k, k, clampf(10.0 * delta, 0.0, 1.0))
 	_body.scale.y = 1.0 - 0.3 * _crouch_k
 	_body.position.y = absf(sin(_bob)) * 0.05 if moving else 0.0

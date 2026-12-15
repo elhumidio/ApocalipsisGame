@@ -249,6 +249,7 @@ func _register_inputs() -> void:
 	_action("look_down", [], [], [[JOY_AXIS_RIGHT_Y, 1.0]])
 	_action("run", [KEY_SHIFT], [JOY_BUTTON_RIGHT_SHOULDER])
 	_action("crouch", [KEY_C, KEY_CTRL], [JOY_BUTTON_B])
+	_action("jump", [KEY_SPACE], [JOY_BUTTON_LEFT_STICK])
 	_action("interact", [KEY_E], [JOY_BUTTON_A])
 	_action("pray", [KEY_Q], [JOY_BUTTON_X])
 	_action("throw", [KEY_G], [JOY_BUTTON_Y])
