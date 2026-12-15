@@ -199,6 +199,14 @@ func _loudspeakers(delta: float) -> void:
 			if vt != "":
 				line += "  " + vt
 			Game.say(line, str(s.get("speaker", "Damian.NET")))
+			var best := Vector3.ZERO
+			var best_d := INF
+			for sp in builder.speakers:
+				var dd := player.global_position.distance_to(sp)
+				if dd < best_d:
+					best_d = dd
+					best = sp
+			Sfx.play_at("pa_on", best + Vector3(0, 5.3, 0), 3.0, 1.0, 70.0)
 
 
 func _on_day(d: int) -> void:

@@ -79,6 +79,13 @@ var _brick_col: Array = []
 var _roof_xf: Array = []
 var _win_xf: Array = []
 var _lamp_xf: Array = []
+var _door_xf: Array = []                   # detalles de fachada a la altura de los ojos
+var _door_col: Array = []
+var _frame_xf: Array = []
+var _glass_xf: Array = []
+var _sill_xf: Array = []
+var _ac_xf: Array = []
+var _wlamp_xf: Array = []
 
 
 func build() -> void:
@@ -111,6 +118,7 @@ func build() -> void:
 				"control": _control(r)
 				_: _lots(r, [], 0.92)
 	_checkpoint()
+	_sound_sources()
 	_outskirts()
 	_boundaries()
 	_flush()
@@ -355,12 +363,33 @@ func _house(cx: float, cz: float, w: float, d: float, h: float, col: Color) -> v
 	_collider(cx, cz, w, d, h + 0.4)
 	buildings.append(Rect2(cx - w * 0.5, cz - d * 0.5, w, d))
 	grid.block_rect(Rect2(cx - w * 0.5, cz - d * 0.5, w, d), 0.5)
+	var fz := cz + d * 0.5                       # frente (el que mira a +Z)
+	var door_x := cx + (-1.0 if rng.randf() < 0.5 else 1.0) * w * 0.22
+	_facade_details(cx, fz, w, h, door_x)
 	for k in 2:
+		var wx := cx + (float(k) - 0.5) * w * 0.5
+		if absf(wx - door_x) < 1.3:
+			continue                                # no se pisa con la puerta
 		if rng.randf() < 0.6:
-			_win_xf.append(Transform3D(Basis(), Vector3(cx + (float(k) - 0.5) * w * 0.5, 1.7, cz + d * 0.5 + 0.02)))
+			_win_xf.append(Transform3D(Basis(), Vector3(wx, 1.7, fz + 0.02)))
+		_frame_xf.append(Transform3D(Basis(), Vector3(wx, 1.7, fz)))
+		_glass_xf.append(Transform3D(Basis(), Vector3(wx, 1.7, fz)))
+		_sill_xf.append(Transform3D(Basis(), Vector3(wx, 1.28, fz + 0.1)))
 	if rng.randf() < 0.18:
 		var p: Array = POSTERS[rng.randi() % POSTERS.size()]
 		Mk.text(self, str(p[0]), Vector3(cx, 2.5, cz + d * 0.5 + 0.06), 34, p[1], 0.007)
+
+
+## Puerta con umbral, farol de pared y, a veces, un aire acondicionado: lo que se ve al caminar por la vereda.
+func _facade_details(cx: float, fz: float, w: float, h: float, door_x: float) -> void:
+	var tones := [Color(0.16, 0.1, 0.07), Color(0.12, 0.15, 0.14), Color(0.2, 0.17, 0.12), Color(0.08, 0.1, 0.16)]
+	_door_xf.append(Transform3D(Basis.from_scale(Vector3(1.0, 2.1, 0.1)), Vector3(door_x, 1.05, fz + 0.03)))
+	_door_col.append(tones[rng.randi() % tones.size()])
+	_door_xf.append(Transform3D(Basis.from_scale(Vector3(1.5, 0.14, 0.55)), Vector3(door_x, 0.07, fz + 0.27)))      # umbral
+	_door_col.append(Color(0.34, 0.33, 0.31))
+	_wlamp_xf.append(Transform3D(Basis(), Vector3(door_x + 0.8, 2.3, fz + 0.1)))
+	if rng.randf() < 0.3 and h > 3.2:
+		_ac_xf.append(Transform3D(Basis(), Vector3(door_x + (-1.0 if rng.randf() < 0.5 else 1.0) * w * 0.3, h - 0.7, fz + 0.2)))
 
 
 ## Tinglado abierto: te oculta de lo aéreo (drones y satélite).
@@ -447,7 +476,7 @@ func _farmacia(r: Rect2) -> void:
 	_house(c.x, c.y, 14.0, 9.0, 4.2, Color(0.3, 0.34, 0.36))
 	Mk.text(self, "FARMACIA", Vector3(c.x, 3.5, c.y + 4.6), 80, Color(0.3, 1.0, 0.55), 0.014)
 	Mk.box(self, Vector3(3.2, 2.4, 0.12), Vector3(c.x, 1.2, c.y + 4.56), Mk.mat(Color(0.2, 0.21, 0.23), 0.5, 0.0, 0.7))   # persiana
-	_poi("farmacia", Vector3(c.x, 0.0, 40.4), "FARMACIA", "Revisar la farmacia", Color(0.3, 1.0, 0.55), 3.0)
+	_poi("farmacia", Vector3(c.x, 0.0, 40.4), "", "Revisar la farmacia", Color(0.3, 1.0, 0.55), 3.0)
 	_hideout(Vector3(-11.0, 0.0, 46.0))
 	_scav(Vector3(11.0, 0.0, 45.0))
 	_wreck(Vector3(-6.0, 0.0, 48.5), PI * 0.5)
@@ -455,13 +484,13 @@ func _farmacia(r: Rect2) -> void:
 
 func _quiosco(r: Rect2) -> void:
 	_lots(r, [Rect2(32, -12, 16, 24)], 0.88)
-	var white := Mk.mat(Color(0.88, 0.94, 1.0), 0.3, 0.7)
+	var white := Mk.mat(Color(0.72, 0.8, 0.86), 0.5, 0.0, 0.25)
 	Mk.box(self, Vector3(6.0, 3.4, 4.0), Vector3(40, 1.7, -5), white)
 	_collider(40, -5, 6.0, 4.0, 3.4)
 	buildings.append(Rect2(37, -7, 6, 4))
 	grid.block_rect(Rect2(37, -7, 6, 4), 0.5)
 	Mk.text(self, "CENTRO DE SELLADO", Vector3(40, 4.3, -2.9), 62, Color(0.35, 0.95, 1.0), 0.012)
-	Mk.text(self, "RACIÓN COMPLETA GRATIS", Vector3(40, 2.6, -2.9), 38, Color(1.0, 1.0, 1.0), 0.009)
+	Mk.text(self, "RACIÓN COMPLETA GRATIS", Vector3(40, 2.6, -2.9), 38, Color(0.04, 0.22, 0.3), 0.009)
 	var cy := Mk.mat(Color(0.3, 0.95, 1.0), 0.3, 2.5)
 	for sx in [-1.6, 1.6]:
 		Mk.box(self, Vector3(0.2, 3.0, 0.2), Vector3(40 + sx, 1.5, 0.5), cy)
@@ -469,13 +498,13 @@ func _quiosco(r: Rect2) -> void:
 	var light := OmniLight3D.new()
 	light.position = Vector3(40, 3.0, 0.0)
 	light.light_color = Color(0.45, 0.95, 1.0)
-	light.light_energy = 1.6
+	light.light_energy = 0.7
 	light.omni_range = 14.0
 	add_child(light)
 	# La fila de gente esperando su Sello
 	for i in 6:
 		_queue_person(Vector3(34.0 + i * 1.5, 0.0, 6.0 + sin(i * 1.7) * 0.3))
-	_poi("quiosco", Vector3(40, 0.0, 2.5), "SELLO GRATIS", "Acercarte al Centro de Sellado", Color(0.35, 0.95, 1.0), 3.2)
+	_poi("quiosco", Vector3(40, 0.0, 2.5), "", "Acercarte al Centro de Sellado", Color(0.35, 0.95, 1.0), 3.2)
 	speakers.append(Vector3(44, 0, 3))
 	_speaker_pole(Vector3(44, 0, 3))
 	_scav(Vector3(46.0, 0.0, 9.5))
@@ -588,6 +617,17 @@ func _checkpoint() -> void:
 	_speaker_pole(Vector3(BRIDGE_X + 6.0, 0.0, -62.0))
 
 
+## Fuentes de sonido fijas: se oyen a medida que te acercás. Los volúmenes son bajos a propósito.
+func _sound_sources() -> void:
+	Sfx.loop_at(self, "neon", Vector3(40, 3.3, 0.0), -9.0, 22.0)             # Centro de Sellado
+	Sfx.loop_at(self, "neon", Vector3(0, 3.5, 40.0), -13.0, 16.0)            # Farmacia
+	Sfx.loop_at(self, "radio", Vector3(-40, 1.8, -5.0), -12.0, 20.0, 2.5)    # Merendero
+	Sfx.loop_at(self, "generator", Vector3(-31.6, 0.7, 34.0), -9.0, 20.0)    # Club: el generador
+	Sfx.loop_at(self, "radio", Vector3(40, 2.0, -40.0), -15.0, 18.0, 2.5)    # Puesto de control
+	for sp in speakers:
+		Sfx.loop_at(self, "hum", sp + Vector3(0, 5.2, 0), -22.0, 18.0)       # el altavoz, siempre encendido
+
+
 func _speaker_pole(p: Vector3) -> void:
 	Mk.cyl(self, 0.08, 0.1, 5.2, p + Vector3(0, 2.6, 0), Mk.mat(Color(0.15, 0.15, 0.17), 0.6, 0.0, 0.5))
 	if Props.place(self, "Megaphone_01", p + Vector3(0, 5.3, 0), PI * 0.5, 2.4) == null:
@@ -677,3 +717,28 @@ func _flush() -> void:
 	win.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	win.albedo_color = Color(1.0, 0.78, 0.4)
 	night_nodes.append(_mm(quad, _win_xf, [], win))
+	var door_box := BoxMesh.new()
+	door_box.size = Vector3.ONE
+	var door_mat := Mk.mat(Color.WHITE, 0.7, 0.0, 0.1)
+	door_mat.vertex_color_use_as_albedo = true
+	_mm(door_box, _door_xf, _door_col, door_mat)
+	var frame_box := BoxMesh.new()
+	frame_box.size = Vector3(1.1, 0.9, 0.02)
+	_mm(frame_box, _frame_xf, [], Mk.mat(Color(0.7, 0.68, 0.62), 0.8))
+	var glass_box := BoxMesh.new()
+	glass_box.size = Vector3(0.9, 0.7, 0.03)
+	_mm(glass_box, _glass_xf, [], Mk.mat(Color(0.05, 0.07, 0.09), 0.12, 0.0, 0.6))
+	var sill_box := BoxMesh.new()
+	sill_box.size = Vector3(1.25, 0.07, 0.22)
+	_mm(sill_box, _sill_xf, [], Mk.mat(Color(0.5, 0.48, 0.45), 0.8))
+	var ac_box := BoxMesh.new()
+	ac_box.size = Vector3(0.75, 0.5, 0.38)
+	_mm(ac_box, _ac_xf, [], Mk.mat(Color(0.78, 0.78, 0.76), 0.6, 0.0, 0.2))
+	var wlamp_mesh := BoxMesh.new()
+	wlamp_mesh.size = Vector3(0.14, 0.2, 0.12)
+	var wlamp_mat := Mk.mat(Color(1.0, 0.82, 0.5), 0.4)
+	wlamp_mat.emission_enabled = true
+	wlamp_mat.emission = Color(1.0, 0.8, 0.45)
+	wlamp_mat.emission_energy_multiplier = 0.0
+	lamp_mats.append(wlamp_mat)
+	_mm(wlamp_mesh, _wlamp_xf, [], wlamp_mat)

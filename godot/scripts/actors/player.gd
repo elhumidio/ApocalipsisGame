@@ -275,7 +275,12 @@ func set_hidden(v: bool) -> void:
 func _animate(delta: float, moving: bool, speed: float) -> void:
 	fp_moving = moving
 	fp_speed = speed
+	var half_prev := floorf(_bob / PI)
 	_bob += delta * (speed * 2.4 if moving else 0.0)
+	if moving and not hidden and floorf(_bob / PI) != half_prev:
+		# un paso por cada apoyo; agachado casi no suena y corriendo suena más
+		var vol := -17.0 if crouched else (-5.0 if speed > RUN * 0.85 else -10.0)
+		Sfx.play("step", vol, randf_range(0.9, 1.1))
 	var amp := 0.7 * clampf(speed / RUN, 0.2, 1.0) if moving else 0.0
 	_legs[0].rotation.x = sin(_bob) * amp
 	_legs[1].rotation.x = -sin(_bob) * amp

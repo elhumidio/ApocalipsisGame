@@ -483,6 +483,7 @@ func _closeups() -> void:
 		await _shot(entry[1])
 	await _dog_closeups(cam)
 	await _drone_closeups(cam)
+	await _street_views(cam)
 	cam.queue_free()
 
 
@@ -530,6 +531,23 @@ func _drone_closeups(cam: Camera3D) -> void:
 		cam.look_at(d.global_position + Vector3(0, Drone.ALT, 0), Vector3.UP)
 		cam.make_current()
 		await _wait(0.5)
+		await _shot(v[0])
+
+
+## La calle a la altura de los ojos (1,62 m): fachadas, puertas, ventanas y carteles de cerca.
+func _street_views(cam: Camera3D) -> void:
+	var views := [
+		["21_fachadas_dia", 12.0, Vector3(-44, 1.62, 57.5), Vector3(-44, 1.8, 48)],
+		["22_fachadas_noche", 22.0, Vector3(-44, 1.62, 57.5), Vector3(-44, 1.8, 48)],
+		["23_farmacia_calle", 15.0, Vector3(4, 1.62, 49), Vector3(0, 2.4, 38)],
+		["24_sellado_calle", 21.5, Vector3(40, 1.62, 9), Vector3(40, 2.6, -2)],
+	]
+	for v in views:
+		Game.hour = v[1]
+		cam.global_position = v[2]
+		cam.look_at(v[3], Vector3.UP)
+		cam.make_current()
+		await _wait(0.8)
 		await _shot(v[0])
 
 

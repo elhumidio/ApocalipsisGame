@@ -41,6 +41,7 @@ var heading := 0.0
 var bark_cooldown := 0.0
 var scan_phase := 0.0
 var _move := Vector3.ZERO
+var _step_dist := 0.0
 var _challenged := false
 var _cone: MeshInstance3D
 var _cone_mat: StandardMaterial3D
@@ -160,7 +161,7 @@ func _on_full_awareness() -> void:
 	path = PackedVector3Array()
 	path_i = 0
 	_say(kind + "_spot")
-	Sfx.play("spotted", -5.0)
+	Sfx.play_at("spotted", global_position, -2.0, 1.0, 60.0)
 	Game.raise_alert(Game.player.global_position, unit_name, 4.0)
 
 
@@ -355,6 +356,23 @@ func _apply_motion(delta: float) -> void:
 		velocity.y -= 20.0 * delta
 	move_and_slide()
 	rotation.y = heading
+	_step_sound(delta)
+
+
+## Pasos en el mundo: se oyen más cerca y del lado de donde vienen. Los voladores no hacen ninguno.
+func _step_sound(delta: float) -> void:
+	_step_dist += Vector2(velocity.x, velocity.z).length() * delta
+	var stride := 0.9 if kind == "dog" else 1.5
+	if _step_dist < stride:
+		return
+	_step_dist = 0.0
+	var pl: Node3D = Game.player
+	if pl == null or global_position.distance_to(pl.global_position) > 40.0:
+		return
+	if kind == "dog":
+		Sfx.play_at("dog_step", global_position, -4.0, randf_range(0.9, 1.15), 30.0)
+	else:
+		Sfx.play_at("step", global_position, -6.0, randf_range(0.75, 0.95), 32.0)
 
 
 func _update_cone() -> void:
