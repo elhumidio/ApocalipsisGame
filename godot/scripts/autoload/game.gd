@@ -30,6 +30,7 @@ var meds_delivered := 0
 var captures := 0
 var pages_found := 0
 var verses_seen: Array = []
+var npc_talks: Dictionary = {}      # quién ya habló con vos (para no repetir la primera línea)
 var cover_rects: Array[Rect2] = []  # techos, tinglados y follaje (plano XZ): ocultan de lo aéreo
 var units: Array = []               # máquinas y centinelas registrados
 var player: Node3D = null
@@ -62,6 +63,7 @@ func reset() -> void:
 	captures = 0
 	pages_found = 0
 	verses_seen = []
+	npc_talks = {}
 	cover_rects = []
 	units = []
 	player = null
@@ -209,9 +211,17 @@ func capture(by: String) -> void:
 	captured.emit(by)
 
 
-func say(text: String, speaker: String = "") -> void:
-	if text != "":
-		subtitle.emit(text, speaker)
+## Subtítulo con voz. `from` es de dónde viene (si se da, se oye más bajo cuanto más lejos).
+func say(text: String, speaker: String = "", from: Vector3 = Vector3.INF) -> void:
+	if text == "":
+		return
+	subtitle.emit(text, speaker)
+	if ui_open:
+		return                               # no se pisa una conversación ni un evento
+	var loud := 1.0
+	if from != Vector3.INF and player != null:
+		loud = clampf(1.0 - (from as Vector3).distance_to(player.global_position) / 50.0, 0.0, 1.0)
+	Voice.speak(text, speaker, loud, false)
 
 
 func notify(text: String, tone: String = "info") -> void:

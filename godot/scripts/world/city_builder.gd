@@ -119,6 +119,7 @@ func build() -> void:
 				_: _lots(r, [], 0.92)
 	_checkpoint()
 	_sound_sources()
+	_npcs()
 	_outskirts()
 	_boundaries()
 	_flush()
@@ -615,6 +616,41 @@ func _checkpoint() -> void:
 	_poi("puente", Vector3(BRIDGE_X, 0.0, -76.0), "RUTA DEL REMANENTE", "Cruzar el puente", Color(0.6, 1.0, 0.6), 3.0)
 	speakers.append(Vector3(BRIDGE_X + 6.0, 0.0, -62.0))
 	_speaker_pole(Vector3(BRIDGE_X + 6.0, 0.0, -62.0))
+
+
+## Los personajes con los que se puede hablar. Cada uno tiene su propio aspecto, su voz y su lugar.
+func _npcs() -> void:
+	var cast := [
+		["nina", "Nina «Cero»", Color(0.45, 0.95, 0.7), Vector3(-36.4, 0.0, 45.6), PI * 0.8, {
+			"female": true, "skin": Color(0.72, 0.56, 0.46), "hair": Color(0.07, 0.05, 0.06), "hair_style": "long",
+			"cloth": Color(0.12, 0.2, 0.16), "pants": Color(0.1, 0.1, 0.14), "height": 0.96}],
+		["ernesto", "Don Ernesto", Color(1.0, 0.85, 0.4), Vector3(41.6, 0.0, 41.2), PI * 0.9, {
+			"skin": Color(0.74, 0.6, 0.5), "hair": Color(0.72, 0.72, 0.74), "beard": true, "hair_style": "short",
+			"cloth": Color(0.32, 0.23, 0.15), "pants": Color(0.2, 0.2, 0.22), "height": 0.95}],
+		["rosa", "Hermana Rosa", Color(1.0, 0.85, 0.5), Vector3(-37.6, 0.0, 0.2), PI, {
+			"female": true, "skin": Color(0.7, 0.55, 0.45), "hair": Color(0.2, 0.14, 0.11), "hair_style": "bun",
+			"cloth": Color(0.5, 0.26, 0.22), "apron": true, "pants": Color(0.18, 0.15, 0.14), "height": 0.93}],
+		["chiqui", "Chiqui", Color(1.0, 0.6, 0.25), Vector3(-37.4, 0.0, -41.6), PI * 1.2, {
+			"skin": Color(0.68, 0.5, 0.4), "hair": Color(0.12, 0.08, 0.06), "hair_style": "cap", "head": 1.18,
+			"cloth": Color(0.55, 0.5, 0.16), "pants": Color(0.15, 0.2, 0.3), "height": 0.64}],
+		["profeta", "Profeta Varga", Color(0.35, 0.95, 1.0), Vector3(3.8, 0.0, -2.0), PI * 0.5, {
+			"skin": Color(0.8, 0.66, 0.56), "hair": Color(0.82, 0.83, 0.86), "hair_style": "short", "robe": true,
+			"cloth": Color(0.9, 0.9, 0.93), "height": 1.04}],
+	]
+	for c in cast:
+		var pos: Vector3 = c[3]
+		var person := Person.new()
+		person.position = pos
+		person.rotation.y = float(c[4])
+		add_child(person)
+		person.build(c[5])
+		person.talk_key = ""
+		_collider(pos.x, pos.z, 0.6, 0.6, 1.8)
+		var poi := _poi("npc_" + str(c[0]), pos, "", "Hablar con %s" % str(c[1]), c[2], 3.0, false)
+		poi.marker = false
+		poi.set_meta("person", person)
+		poi.set_meta("display", str(c[1]))
+		grid.block_rect(Rect2(pos.x - 0.4, pos.z - 0.4, 0.8, 0.8), 0.3)
 
 
 ## Fuentes de sonido fijas: se oyen a medida que te acercás. Los volúmenes son bajos a propósito.

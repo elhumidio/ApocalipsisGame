@@ -19,6 +19,7 @@ var player: Player
 var satellite: Satellite
 var hud: Hud
 var panel: EventPanel
+var dialogue: Dialogue
 var screens: Screens
 
 var _sermon_clock := 0.0
@@ -108,6 +109,8 @@ func _build_world() -> void:
 	add_child(hud)
 	panel = EventPanel.new()
 	add_child(panel)
+	dialogue = Dialogue.new()
+	add_child(dialogue)
 	screens = Screens.new()
 	add_child(screens)
 	hud.set_visible_hud(false)
@@ -244,7 +247,28 @@ func _on_poi(poi: Poi) -> void:
 		"puente":
 			await _puente()
 		_:
-			await _place(poi)
+			if poi.where.begins_with("npc_"):
+				await _talk(poi)
+			else:
+				await _place(poi)
+
+
+## Charla cara a cara. La primera vez abre con la primera línea del personaje; después elige otras al azar.
+func _talk(poi: Poi) -> void:
+	var who := poi.where.substr(4)
+	var pool: Array = Content.data.get("npc", {}).get(who, [])
+	if pool.is_empty():
+		return
+	var lines: Array = []
+	if not Game.npc_talks.has(who):
+		lines.append(pool[0])
+	var rest := pool.slice(1)
+	rest.shuffle()
+	while lines.size() < 3 and not rest.is_empty():
+		lines.append(rest.pop_back())
+	Game.npc_talks[who] = int(Game.npc_talks.get(who, 0)) + 1
+	var person := poi.get_meta("person") as Person
+	await dialogue.talk(person, who, str(poi.get_meta("display")), poi.tint, lines)
 
 
 func _place(poi: Poi) -> void:

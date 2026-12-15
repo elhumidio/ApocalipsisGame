@@ -91,7 +91,9 @@ func ask(ev: Dictionary, kicker: String = "", color: Color = Color(0.35, 0.9, 1.
 	_phase = 1
 	_type()
 	Sfx.play("select", -8.0)
+	Voice.speak(str(ev.get("text", "")), "narrador")
 	var choice: Dictionary = await _done
+	Voice.stop()
 	visible = false
 	_phase = 0
 	Game.ui_open = false
@@ -203,6 +205,7 @@ func _choose(c: Dictionary) -> void:
 	_buttons.clear()
 	_body.text = str(c.get("outcome", ""))
 	_type()
+	Voice.speak(str(c.get("outcome", "")), "narrador")
 
 
 func _show_result() -> void:

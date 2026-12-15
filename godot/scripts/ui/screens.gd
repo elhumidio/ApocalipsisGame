@@ -133,11 +133,13 @@ func intro(slides: Array) -> void:
 		root.add_child(hint)
 		var tw := create_tween()
 		tw.tween_property(t, "visible_ratio", 1.0, clampf(float(str(s).length()) * 0.03, 1.5, 6.0))
+		Voice.speak(str(s), "narrador")
 		await _wait_press()
 		if tw.is_running():
 			tw.kill()
 			t.visible_ratio = 1.0
 			await _wait_press()
+		Voice.stop()
 		await _fade_out(0.3)
 
 

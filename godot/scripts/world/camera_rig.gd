@@ -18,6 +18,7 @@ var _hand_l: Node3D
 var _hand_r: Node3D
 var _pray_k := 0.0
 var _roll := 0.0
+var fov_zoom := 0.0                       # >0: encuadre de conversación (cara a cara)
 
 
 func _ready() -> void:
@@ -72,6 +73,8 @@ func _process_first_person(delta: float) -> void:
 	cam.position = Vector3(sway, target.eye_height() + bob, 0.0)
 	cam.basis = Basis.from_euler(Vector3(target.look_pitch, target.look_yaw, _roll))
 	var want_fov := FOV_FP + (6.0 if Game.player_stance == Perception.Stance.RUN else 0.0)
+	if fov_zoom > 0.0:
+		want_fov = fov_zoom
 	cam.fov = lerpf(cam.fov, want_fov, clampf(5.0 * delta, 0.0, 1.0))
 	cam.h_offset = randf_range(-1.0, 1.0) * _shake * 0.05
 	cam.v_offset = randf_range(-1.0, 1.0) * _shake * 0.05

@@ -13,6 +13,7 @@ config/features=PackedStringArray("4.4", "Forward Plus")
 Game="*res://scripts/autoload/game.gd"
 Content="*res://scripts/autoload/content.gd"
 Sfx="*res://scripts/autoload/sfx.gd"
+Voice="*res://scripts/autoload/voice.gd"
 
 [display]
 

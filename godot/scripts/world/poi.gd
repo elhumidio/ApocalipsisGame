@@ -12,6 +12,7 @@ var label_text := ""
 var tint := Color(1.0, 0.8, 0.3)
 var _ring: MeshInstance3D
 var _gem: MeshInstance3D
+var marker := true               # los personajes no llevan aro ni gema: se los reconoce por sí mismos
 var _t := 0.0
 
 const GEM_Y := 2.35              # sobre la altura de los ojos (1,62 m): no tapa la vista ni la mira
@@ -50,8 +51,8 @@ func _process(delta: float) -> void:
 		_gem.position.y = GEM_Y + sin(_t * 2.0) * 0.08
 		_gem.rotation.y += delta * 1.4
 		_ring.scale = Vector3.ONE * (1.0 + 0.08 * sin(_t * 3.0))
-		_gem.visible = enabled
-		_ring.visible = enabled
+		_gem.visible = enabled and marker
+		_ring.visible = enabled and marker
 
 
 func can_interact() -> bool:

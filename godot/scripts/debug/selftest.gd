@@ -161,6 +161,7 @@ func _run_tests() -> void:
 	Game.capturing = false
 	await _test_places(player)
 	await _test_hide(player)
+	await _test_voices_and_people()
 	await _test_camp(player)
 	await _test_endings()
 	await _test_time_and_end(player)
@@ -327,6 +328,33 @@ func _test_camp(player: Player) -> void:
 	_check("tras el Campo volvés al sótano", player.global_position.distance_to(main.builder.spawn_player) < 3.0)
 
 
+## Voces y personajes: perfiles, limpieza del texto, cinco personas con cara y la mandíbula que sigue a la voz.
+func _test_voices_and_people() -> void:
+	_check("voz: perfiles por nombre", Voice.key_for("Profeta Varga") == "profeta" and Voice.key_for("Dron") == "dron" \
+		and Voice.key_for("Damian.NET") == "damian" and Voice.key_for("Oración") == "narrador")
+	var clean: String = Voice._clean("«Y engaña» — Apocalipsis 13:13-14 y Damian.NET")
+	_check("voz: texto limpio para leer", clean.contains("capítulo 13, versículo 13 al 14") and clean.contains("punto net") and not clean.contains("«"), clean)
+	var people := 0
+	var person: Person = null
+	for poi in main.builder.pois:
+		if poi.where.begins_with("npc_") and poi.has_meta("person"):
+			people += 1
+			person = poi.get_meta("person")
+	_check("hay cinco personajes con los que hablar", people == 5, str(people))
+	var was := Voice.enabled
+	Voice.enabled = false
+	person.talk_key = "rosa"
+	Voice.speak("Una frase larga para que la boca tenga tiempo de moverse mientras habla.", "rosa")
+	var open_max := 0.0
+	for i in 30:
+		await get_tree().process_frame
+		open_max = maxf(open_max, person._jaw.rotation.x)
+	_check("la mandíbula se abre al hablar", open_max > 0.05, "%.3f" % open_max)
+	Voice.stop()
+	person.talk_key = ""
+	Voice.enabled = was
+
+
 func _test_endings() -> void:
 	for id in ["perdicion", "testimonio", "muerte", "tarde", "fuga"]:
 		var box := [""]
@@ -484,7 +512,9 @@ func _closeups() -> void:
 	await _dog_closeups(cam)
 	await _drone_closeups(cam)
 	await _street_views(cam)
+	await _npc_faces(cam)
 	cam.queue_free()
+	await _dialogue_shot()
 
 
 ## El perro: de pie y a medio trote, de costado y de tres cuartos.
@@ -549,6 +579,54 @@ func _street_views(cam: Camera3D) -> void:
 		cam.make_current()
 		await _wait(0.8)
 		await _shot(v[0])
+
+
+## Las caras de los cinco personajes, hablando (la voz se apaga: solo se mueve la boca).
+func _npc_faces(cam: Camera3D) -> void:
+	Voice.enabled = false
+	for poi in main.builder.pois:
+		if not poi.has_meta("person"):
+			continue
+		var person := poi.get_meta("person") as Person
+		var who := str(poi.where).substr(4)
+		person.talk_key = who
+		Voice.speak("Eso que me preguntás no se contesta en un minuto, pero te lo cuento igual.", who)
+		var face := person.global_position + Vector3(0, 1.64 * person.scale.y, 0)
+		var fwd := person.global_transform.basis * Vector3(0, 0, 1)
+		cam.global_position = face + fwd * 0.85 + Vector3(0, 0.05, 0)
+		cam.look_at(face, Vector3.UP)
+		cam.make_current()
+		await _wait(0.7)
+		await _shot("25_cara_" + who)
+		Voice.stop()
+		person.talk_key = ""
+	Voice.enabled = true
+
+
+## La charla vista desde los ojos del jugador: cámara acercada, texto abajo y la boca del personaje en movimiento.
+func _dialogue_shot() -> void:
+	Voice.enabled = false
+	Game.hour = 14.0
+	_teleport(Vector3(-37.6, 0, 3.2))
+	await _wait(0.5)
+	var rosa: Poi = null
+	for poi in main.builder.pois:
+		if poi.where == "npc_rosa":
+			rosa = poi
+	if rosa == null:
+		print("[SHOT] sin Rosa")
+		return
+	main.player.look_yaw = 0.0
+	main._talk(rosa)
+	await _wait(1.6)
+	await _shot("26_dialogo_rosa")
+	main.dialogue._advance.emit()
+	await _wait(0.5)
+	main.dialogue._advance.emit()
+	await _wait(0.5)
+	main.dialogue._advance.emit()
+	await _wait(0.5)
+	Voice.enabled = true
 
 
 func _find_model(n: Node, model: String) -> Node3D:

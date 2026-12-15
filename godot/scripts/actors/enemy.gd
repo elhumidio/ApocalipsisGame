@@ -201,7 +201,7 @@ func _say(key: String) -> void:
 	if line == "":
 		return
 	bark_cooldown = 4.0
-	Game.say(line, unit_name)
+	Game.say(line, unit_name, global_position)
 
 
 # ───────────────────────── comportamiento ─────────────────────────

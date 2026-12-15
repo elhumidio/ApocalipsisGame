@@ -137,5 +137,5 @@ func _trigger(bark_key: String, at: Vector3) -> void:
 	_cool = 9.0
 	awareness = 0.0
 	Game.raise_alert(at, unit_name, 6.0)
-	Game.say(Content.bark(bark_key), unit_name)
+	Game.say(Content.bark(bark_key), unit_name, global_position)
 	Sfx.play("alert", -8.0)
