@@ -2,8 +2,9 @@
 
 Todos son **CC0 (dominio público)**: no exigen atribución, pero se dejan registrados por orden y trazabilidad.
 Descargados el 2026-12-14; cada archivo de Poly Haven se verificó contra el md5 que publica su API.
+El 2026-12-15 se subieron las texturas de 1K a 2K y los cielos de 2K a 4K (mismos nombres de archivo en las texturas; los cielos pasan a `_4k`). Los HDRI se verificaron por md5 y los zip de ambientCG por tamaño (la API no publica hash).
 
-## Texturas PBR — ambientCG (https://ambientcg.com), 1K JPG
+## Texturas PBR — ambientCG (https://ambientcg.com), 2K JPG
 `textures/<nombre>/` guarda color, normal (OpenGL), rugosidad, oclusión y, si hay, metalicidad.
 
 | Carpeta | Uso en el juego |
@@ -15,12 +16,12 @@ Descargados el 2026-12-14; cada archivo de Poly Haven se verificó contra el md5
 | Metal032 | contenedores, postes de cámaras |
 | Rust004 | autos y tinglados oxidados |
 
-## Cielos HDRI — Poly Haven (https://polyhaven.com), 2K .hdr
+## Cielos HDRI — Poly Haven (https://polyhaven.com), 4K .hdr
 | Archivo | Uso |
 |---|---|
-| kloofendal_overcast_puresky_2k.hdr | cielo nublado de día |
-| industrial_sunset_puresky_2k.hdr | atardecer y amanecer |
-| kloppenheim_07_puresky_2k.hdr | noche |
+| kloofendal_overcast_puresky_4k.hdr | cielo nublado de día |
+| industrial_sunset_puresky_4k.hdr | atardecer y amanecer |
+| kloppenheim_07_puresky_4k.hdr | noche |
 
 ## Modelos 3D — Poly Haven, glTF 1K
 `models/<nombre>/` (colección «Hidden Alley» y afines).

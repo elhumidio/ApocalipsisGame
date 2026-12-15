@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c6ixoi7ykfx47"
-path="res://.godot/imported/kloppenheim_07_puresky_2k.hdr-9cc6ccb99620f610f85b804f8cfb3d5c.ctex"
+uid="uid://cpok02p8r0nbr"
+path="res://.godot/imported/industrial_sunset_puresky_4k.hdr-8da3c616ee6d902ea5b9dd65afa3fd7c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/hdri/kloppenheim_07_puresky_2k.hdr"
-dest_files=["res://.godot/imported/kloppenheim_07_puresky_2k.hdr-9cc6ccb99620f610f85b804f8cfb3d5c.ctex"]
+source_file="res://assets/hdri/industrial_sunset_puresky_4k.hdr"
+dest_files=["res://.godot/imported/industrial_sunset_puresky_4k.hdr-8da3c616ee6d902ea5b9dd65afa3fd7c.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

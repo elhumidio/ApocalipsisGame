@@ -6,9 +6,9 @@ var sun: DirectionalLight3D
 var env: Environment
 const SKY_SHADER := "res://shaders/sky_blend.gdshader"
 const HDRI := {
-	"day_tex": "res://assets/hdri/kloofendal_overcast_puresky_2k.hdr",
-	"dusk_tex": "res://assets/hdri/industrial_sunset_puresky_2k.hdr",
-	"night_tex": "res://assets/hdri/kloppenheim_07_puresky_2k.hdr",
+	"day_tex": "res://assets/hdri/kloofendal_overcast_puresky_4k.hdr",
+	"dusk_tex": "res://assets/hdri/industrial_sunset_puresky_4k.hdr",
+	"night_tex": "res://assets/hdri/kloppenheim_07_puresky_4k.hdr",
 }
 const HDRI_SUN_AZ := 37.0                  # grados: donde está el brillo del sol/nubes en esos HDRI (medido)
 const SKY_ENERGY := Vector3(0.8, 0.7, 0.45)   # día, atardecer, noche
